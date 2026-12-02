@@ -1,3 +1,4 @@
+import { ParametrosIntegracionService } from '../../parametros-integracion/parametros-integracion.service';
 import { Injectable, Logger, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -26,7 +27,8 @@ export interface DatosDemograficosPaciente {
 export class IntegracionHospitalService {
   private readonly logger = new Logger(IntegracionHospitalService.name);
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(private readonly configService: ConfigService,
+    private readonly parametros: ParametrosIntegracionService,) {}
 
   /**
    * Mapea descripciones o nombres de documento a los códigos oficiales de 2 letras de SAP
@@ -127,7 +129,7 @@ export class IntegracionHospitalService {
    * Obtiene la URL configurada según el entorno actual
    */
   private getEndpointDemograficos(): string {
-    const urlConfigurada = this.configService.get<string>('DEMOGRAFICOS_API_URL');
+    const urlConfigurada = this.parametros.obtener<string>('DEMOGRAFICOS_API_URL');
     if (urlConfigurada) {
       return urlConfigurada;
     }
@@ -157,7 +159,7 @@ export class IntegracionHospitalService {
     fechaNacimiento: string;
   }): Promise<DatosDemograficosPaciente | null> {
     const baseUrl = this.getEndpointDemograficos();
-    const centroSanitario = this.configService.get<string>('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
+    const centroSanitario = this.parametros.obtener<string>('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
     const tipoDocSap = this.normalizarTipoDocumento(parametros.tipoDocumento);
     const numeroDocLimpio = parametros.numeroDocumento.trim();
 
@@ -169,9 +171,9 @@ export class IntegracionHospitalService {
     });
 
     const urlCompleta = `${baseUrl}?${params.toString()}`;
-    const timeoutMs = this.configService.get<number>('DEMOGRAFICOS_TIMEOUT_MS', 10000);
-    const authUser = this.configService.get<string>('DEMOGRAFICOS_AUTH_USER');
-    const authPass = this.configService.get<string>('DEMOGRAFICOS_AUTH_PASS');
+    const timeoutMs = this.parametros.obtener<number>('DEMOGRAFICOS_TIMEOUT_MS', 10000);
+    const authUser = this.parametros.obtener<string>('DEMOGRAFICOS_AUTH_USER');
+    const authPass = this.parametros.obtener<string>('DEMOGRAFICOS_AUTH_PASS');
 
 
     // Sin query string en el log: lleva el documento y la fecha de nacimiento del paciente
@@ -273,7 +275,7 @@ export class IntegracionHospitalService {
   }): Promise<DatosDemograficosPaciente | null> {
     const baseUrl = this.getEndpointDemograficos();
     const centroSanitario =
-      parametros.centroSanitario || this.configService.get<string>('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
+      parametros.centroSanitario || this.parametros.obtener<string>('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
     const episodioLimpio = String(parametros.episodio).trim();
 
     const params = new URLSearchParams({
@@ -282,9 +284,9 @@ export class IntegracionHospitalService {
     });
 
     const urlCompleta = `${baseUrl}?${params.toString()}`;
-    const timeoutMs = this.configService.get<number>('DEMOGRAFICOS_TIMEOUT_MS', 15000);
-    const authUser = this.configService.get<string>('DEMOGRAFICOS_AUTH_USER');
-    const authPass = this.configService.get<string>('DEMOGRAFICOS_AUTH_PASS');
+    const timeoutMs = this.parametros.obtener<number>('DEMOGRAFICOS_TIMEOUT_MS', 15000);
+    const authUser = this.parametros.obtener<string>('DEMOGRAFICOS_AUTH_USER');
+    const authPass = this.parametros.obtener<string>('DEMOGRAFICOS_AUTH_PASS');
 
 
     try {

@@ -2,11 +2,15 @@ import { ForbiddenException } from '@nestjs/common';
 import type { Request } from 'express';
 import type { ConfigService } from '@nestjs/config';
 import { ResultadosService } from './resultados.service';
+import type { ParametrosIntegracionService } from '../parametros-integracion/parametros-integracion.service';
 
 describe('ResultadosService: propiedad de la orden', () => {
   const configuracion = {
     get: () => 'https://labcore.example.com/api',
   } as unknown as ConfigService;
+  const parametros = {
+    obtener: () => 'https://labcore.example.com/api',
+  } as unknown as ParametrosIntegracionService;
   const fetchOriginal = global.fetch;
 
   afterEach(() => {
@@ -15,7 +19,7 @@ describe('ResultadosService: propiedad de la orden', () => {
   });
 
   it('un usuario sin permiso de consulta general no ve órdenes ajenas y no se llama a Labcore', async () => {
-    const servicio = new ResultadosService({} as Request, configuracion);
+    const servicio = new ResultadosService({} as Request, configuracion, parametros);
     jest
       .spyOn(
         servicio as unknown as {
@@ -37,7 +41,7 @@ describe('ResultadosService: propiedad de la orden', () => {
   });
 
   it('el PDF confidencial no se entrega', async () => {
-    const servicio = new ResultadosService({} as Request, configuracion);
+    const servicio = new ResultadosService({} as Request, configuracion, parametros);
     jest.spyOn(servicio, 'obtenerDetalleOrden').mockResolvedValue({
       exito: true,
       mensaje: '',

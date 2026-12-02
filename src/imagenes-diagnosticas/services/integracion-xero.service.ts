@@ -1,3 +1,4 @@
+import { ParametrosIntegracionService } from '../../parametros-integracion/parametros-integracion.service';
 import {
   BadRequestException,
   Injectable,
@@ -43,7 +44,10 @@ export class IntegracionXeroService {
   private static readonly PATRON_TIPO_DOCUMENTO = /^[A-Za-z]{1,4}$/;
   private static readonly PATRON_NUMERO_ACCESO = /^[A-Za-z0-9-]{1,64}$/;
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly parametros: ParametrosIntegracionService,
+  ) {}
 
   /**
    * Lee una variable de entorno obligatoria y lanza un error claro si falta.
@@ -53,7 +57,7 @@ export class IntegracionXeroService {
    * @author calvarez
    */
   private obtenerVariableObligatoria(nombre: string): string {
-    const valor = this.configService.get<string>(nombre);
+    const valor = this.parametros.obtener<string>(nombre);
     if (!valor || !String(valor).trim()) {
       this.logger.error(
         `❌ La variable ${nombre} no está configurada en el archivo .env`,
@@ -74,7 +78,7 @@ export class IntegracionXeroService {
    * @author calvarez
    */
   private obtenerVariable(nombre: string, valorPorDefecto: string): string {
-    const valor = this.configService.get<string>(nombre);
+    const valor = this.parametros.obtener<string>(nombre);
     return valor && String(valor).trim()
       ? String(valor).trim()
       : valorPorDefecto;
