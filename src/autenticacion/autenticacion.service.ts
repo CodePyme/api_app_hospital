@@ -1,12 +1,15 @@
 import {
   Injectable,
   UnauthorizedException,
-  ConflictException,
-  BadRequestException,
+    BadRequestException,
   Inject,
   Scope,
   Logger,
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import { MoreThan } from 'typeorm';
 import { REQUEST } from '@nestjs/core';
 import type { Request } from 'express';
 import { JwtService } from '@nestjs/jwt';
@@ -28,9 +31,14 @@ import { esSuperAdminPlataforma } from '../common/utils/super-admin.util';
 @Injectable({ scope: Scope.REQUEST })
 export class AutenticacionService {
   private readonly logger = new Logger(AutenticacionService.name);
-  private readonly RONDAS_HASH = 10;
+  private readonly RONDAS_HASH = 12;
   private readonly MINUTOS_EXPIRACION_OTP = 10;
   private readonly MAX_INTENTOS_OTP = 3;
+  private readonly LONGITUD_OTP = 6;
+  /** Máximo de claves OTP que se pueden solicitar por documento en una hora. */
+  private readonly MAX_SOLICITUDES_OTP_HORA = 5;
+  private readonly MENSAJE_DATOS_NO_VALIDOS =
+    'No fue posible validar tus datos. Verifica tu tipo y número de documento y tu fecha de nacimiento.';
 
   constructor(
     @Inject(REQUEST) private readonly request: Request,
@@ -53,11 +61,72 @@ export class AutenticacionService {
   }
 
   /**
-   * Solicita el código OTP de 4 dígitos para un paciente
+   * Calcula el HMAC-SHA256 de un código OTP ligado al documento. El código nunca se guarda
+   * en claro: quien lea la BD no puede usarlo.
+   *
+   * @param tipoDocumento Tipo de documento del paciente.
+   * @param numeroDocumento Número de documento del paciente.
+   * @param codigo Código OTP en claro.
+   * @returns HMAC truncado en base64url (10 caracteres).
+   * @author calvarez
+   */
+  private hashearOtp(tipoDocumento: string, numeroDocumento: string, codigo: string): string {
+    const secreto =
+      this.configService.get<string>('OTP_SECRETO') || this.configService.get<string>('JWT_SECRETO') || '';
+    return crypto
+      .createHmac('sha256', secreto)
+      .update(`${tipoDocumento}|${numeroDocumento}|${codigo}`)
+      .digest('base64url')
+      // 10 caracteres (60 bits) caben en la columna existente sin cambio de esquema; sin el
+      // secreto del servidor no se puede derivar el código a partir del hash.
+      .slice(0, 10);
+  }
+
+  /**
+   * Compara dos hashes en tiempo constante (evita ataques de temporización).
+   *
+   * @param hashA Primer hash hexadecimal.
+   * @param hashB Segundo hash hexadecimal.
+   * @returns true si son iguales.
+   * @author calvarez
+   */
+  private hashesIguales(hashA: string, hashB: string): boolean {
+    const bufferA = Buffer.from(hashA || '', 'utf8');
+    const bufferB = Buffer.from(hashB || '', 'utf8');
+    return bufferA.length === bufferB.length && crypto.timingSafeEqual(bufferA, bufferB);
+  }
+
+  /**
+   * Limita las solicitudes de OTP por documento (no solo por IP): frena el envío masivo de
+   * correos a un paciente y la fuerza bruta rotando IPs.
+   *
+   * @param tipoDocumento Tipo de documento.
+   * @param numeroDocumento Número de documento.
+   * @author calvarez
+   */
+  private async validarLimiteSolicitudesOtp(tipoDocumento: string, numeroDocumento: string): Promise<void> {
+    const haceUnaHora = new Date(Date.now() - 60 * 60 * 1000);
+    const solicitudesRecientes = await this.repositorioOtp.count({
+      where: { tipoDocumento, numeroDocumento, creadoEn: MoreThan(haceUnaHora) },
+    });
+    if (solicitudesRecientes >= this.MAX_SOLICITUDES_OTP_HORA) {
+      throw new HttpException(
+        'Has solicitado demasiadas claves dinámicas. Intenta de nuevo más tarde.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  /**
+   * Solicita el código OTP de 6 dígitos para un paciente
    * 1. Consulta datos demográficos al servicio hospitalario/SAP
-   * 2. Genera código de 4 dígitos criptográficamente seguro
-   * 3. Guarda el registro de OTP con TTL de 10 min y límite de intentos
+   * 2. Genera código de 6 dígitos criptográficamente seguro
+   * 3. Guarda el hash del OTP con TTL de 10 min y límite de intentos
    * 4. Envía correo corporativo personalizado con branding del tenant
+   *
+   * @modified calvarez 2026-12-01 - OTP de 6 dígitos guardado como HMAC, límite de solicitudes
+   *   por documento y mensaje de error único (no revela si el documento existe ni si la fecha
+   *   de nacimiento coincide).
    */
   async solicitarOtp(
     solicitarOtpDto: SolicitarOtpDto,
@@ -72,6 +141,8 @@ export class AutenticacionService {
       );
     }
 
+    await this.validarLimiteSolicitudesOtp(tipoDocumento, numeroDocLimpio);
+
     let datosDemograficos: any = null;
 
     // 1. Consultar el servicio de integración hospitalario SAP PO
@@ -83,12 +154,12 @@ export class AutenticacionService {
       });
     } catch (errApi: any) {
       this.logger.warn(
-        `⚠️ Error al consultar SAP PO para doc ${numeroDocLimpio}: ${errApi.message}. Intentando localización en BD local...`,
+        `⚠️ Error al consultar SAP PO (${errApi?.status ?? 'sin estado'}). Intentando localización en BD local...`,
       );
 
       // Fallback: Si el paciente ya existe en nuestra base de datos local
       const pacienteLocal = await this.repositorioPaciente.findOne({
-        where: { numeroDocumento: numeroDocLimpio },
+        where: { tipoDocumento, numeroDocumento: numeroDocLimpio },
       });
 
       if (pacienteLocal) {
@@ -96,13 +167,11 @@ export class AutenticacionService {
         if (fechaNacimiento && pacienteLocal.fechaNacimiento) {
           const fechaIngresadaNorm = this.hospitalService.normalizarFecha(fechaNacimiento);
           const fechaBdNorm = this.hospitalService.normalizarFecha(
-            pacienteLocal.fechaNacimiento.toISOString().slice(0, 10),
+            new Date(pacienteLocal.fechaNacimiento).toISOString().slice(0, 10),
           );
 
           if (fechaIngresadaNorm && fechaBdNorm && fechaIngresadaNorm !== fechaBdNorm) {
-            throw new BadRequestException(
-              'La fecha de nacimiento ingresada no coincide con la registrada para este documento.',
-            );
+            throw new BadRequestException(this.MENSAJE_DATOS_NO_VALIDOS);
           }
         }
 
@@ -114,7 +183,7 @@ export class AutenticacionService {
           tipoDocumento: pacienteLocal.tipoDocumento,
           numeroDocumento: pacienteLocal.numeroDocumento,
           fechaNacimiento: pacienteLocal.fechaNacimiento
-            ? pacienteLocal.fechaNacimiento.toISOString().slice(0, 10)
+            ? new Date(pacienteLocal.fechaNacimiento).toISOString().slice(0, 10)
             : fechaNacimiento,
           correoElectronico: pacienteLocal.correoElectronico,
           telefono: pacienteLocal.telefono,
@@ -122,36 +191,39 @@ export class AutenticacionService {
           ciudad: pacienteLocal.ciudad,
           genero: pacienteLocal.genero,
         };
-        this.logger.log(`✅ Paciente localizado en BD local para generación de OTP: ${pacienteLocal.correoElectronico}`);
+        this.logger.log('✅ Paciente localizado en BD local para generación de OTP');
+      } else if (errApi instanceof BadRequestException || errApi?.status === 404) {
+        // Mismo mensaje si el documento no existe o la fecha no coincide (evita enumeración)
+        throw new BadRequestException(this.MENSAJE_DATOS_NO_VALIDOS);
       } else {
-        throw errApi;
+        throw new ServiceUnavailableException(
+          'El servicio de validación de pacientes no está disponible. Intenta de nuevo en unos minutos.',
+        );
       }
     }
 
     if (!datosDemograficos || !datosDemograficos.correoElectronico) {
-      throw new BadRequestException(
-        'No se encontraron datos registrados que coincidan con la información ingresada. Por favor verifica tu documento y fecha de nacimiento.',
-      );
+      throw new BadRequestException(this.MENSAJE_DATOS_NO_VALIDOS);
     }
 
     const correoOverride = this.configService.get<string>('MAIL_OVERRIDE_DESTINATARIO');
     const correoFinal = correoOverride || datosDemograficos.correoElectronico;
 
-    // 2. Generar código de 4 dígitos
-    const codigoOtp = crypto.randomInt(1000, 10000).toString();
+    // 2. Generar código de 6 dígitos (criptográficamente seguro)
+    const codigoOtp = crypto.randomInt(0, 10 ** this.LONGITUD_OTP).toString().padStart(this.LONGITUD_OTP, '0');
     const expiraEn = new Date(Date.now() + this.MINUTOS_EXPIRACION_OTP * 60 * 1000);
 
     // 3. Invalidar códigos previos no utilizados para este documento
     await this.repositorioOtp.update(
-      { tipoDocumento, numeroDocumento, usado: false },
+      { tipoDocumento, numeroDocumento: numeroDocLimpio, usado: false },
       { usado: true },
     );
 
     // 4. Guardar nuevo registro de OTP en la base de datos del tenant
     const nuevoOtp = this.repositorioOtp.create({
       tipoDocumento,
-      numeroDocumento,
-      codigo: codigoOtp,
+      numeroDocumento: numeroDocLimpio,
+      codigo: this.hashearOtp(tipoDocumento, numeroDocLimpio, codigoOtp),
       correo: correoFinal,
       telefono: datosDemograficos.telefono || null,
       datosPaciente: {
@@ -193,7 +265,7 @@ export class AutenticacionService {
 
     return {
       exito: true,
-      mensaje: `Se ha enviado una clave dinámica de 4 dígitos a ${correoEnmascarado}`,
+      mensaje: `Se ha enviado una clave dinámica de ${this.LONGITUD_OTP} dígitos a ${correoEnmascarado}`,
       datos: {
         correoDestino: correoEnmascarado,
         correoEnmascarado,
@@ -204,11 +276,15 @@ export class AutenticacionService {
   }
 
   /**
-   * Verifica el código OTP de 4 dígitos ingresado por el paciente o administrador
+   * Verifica el código OTP de 6 dígitos ingresado por el paciente o administrador
    * 1. Valida expiración, intentos y concordancia
    * 2. Sincroniza al paciente en la base de datos
    * 3. Sincroniza o crea el usuario correspondiente con su respectivo rol
    * 4. Emite el token JWT de sesión
+   *
+   * @modified calvarez 2026-12-01 - Intentos con incremento atómico (antes N peticiones simultáneas
+   *   saltaban el límite), comparación de hash en tiempo constante, consumo atómico del código y
+   *   búsqueda del paciente por tipo y número de documento.
    */
   async verificarOtp(
     verificarOtpDto: VerificarOtpDto,
@@ -216,7 +292,7 @@ export class AutenticacionService {
     const { tipoDocumento, numeroDocumento, codigoOtp } = verificarOtpDto;
 
     const registroOtp = await this.repositorioOtp.findOne({
-      where: { tipoDocumento, numeroDocumento, usado: false },
+      where: { tipoDocumento, numeroDocumento: String(numeroDocumento).trim(), usado: false },
       order: { creadoEn: 'DESC' },
     });
 
@@ -235,43 +311,56 @@ export class AutenticacionService {
       );
     }
 
-    // Verificar si superó intentos
-    if (registroOtp.intentos >= registroOtp.maxIntentos) {
-      registroOtp.usado = true;
-      await this.repositorioOtp.save(registroOtp);
+    // Incremento ATÓMICO del intento: solo cuenta si el código sigue activo, vigente y con
+    // intentos disponibles. Evita que peticiones simultáneas prueben varios códigos.
+    const resultadoIntento = await this.repositorioOtp
+      .createQueryBuilder()
+      .update(CodigoOtp)
+      .set({ intentos: () => 'intentos + 1' })
+      .where('id = :id AND usado = false AND intentos < max_intentos AND expira_en > now()', {
+        id: registroOtp.id,
+      })
+      .execute();
+
+    if (!resultadoIntento.affected) {
+      await this.repositorioOtp.update({ id: registroOtp.id }, { usado: true });
       throw new UnauthorizedException(
         'Has superado el número máximo de intentos permitidos. Por favor solicita un nuevo código.',
       );
     }
 
-    // Verificar coincidencia de código
-    if (registroOtp.codigo !== codigoOtp) {
-      registroOtp.intentos += 1;
-      const intentosRestantes = registroOtp.maxIntentos - registroOtp.intentos;
-      if (intentosRestantes <= 0) {
-        registroOtp.usado = true;
-      }
-      await this.repositorioOtp.save(registroOtp);
+    // El incremento ya quedó registrado de forma atómica; se relee para informar lo restante
+    const registroActualizado = await this.repositorioOtp.findOne({ where: { id: registroOtp.id } });
+    const intentosRestantes =
+      (registroActualizado?.maxIntentos ?? 0) - (registroActualizado?.intentos ?? Number.MAX_SAFE_INTEGER);
 
+    // Verificar coincidencia de código (hash en tiempo constante)
+    const hashIngresado = this.hashearOtp(registroOtp.tipoDocumento, registroOtp.numeroDocumento, codigoOtp);
+    if (!this.hashesIguales(hashIngresado, registroOtp.codigo)) {
       if (intentosRestantes <= 0) {
+        await this.repositorioOtp.update({ id: registroOtp.id }, { usado: true });
         throw new UnauthorizedException(
           'Código dinámico incorrecto. Has agotado tus intentos, solicita una nueva clave.',
         );
       }
-
       throw new UnauthorizedException(
         `Código dinámico incorrecto. Te quedan ${intentosRestantes} intento(s).`,
       );
     }
 
-    // Marcar OTP como utilizado
-    registroOtp.usado = true;
-    await this.repositorioOtp.save(registroOtp);
+    // Consumir el código de forma atómica (un mismo código no puede abrir dos sesiones)
+    const resultadoConsumo = await this.repositorioOtp.update(
+      { id: registroOtp.id, usado: false },
+      { usado: true },
+    );
+    if (!resultadoConsumo.affected) {
+      throw new UnauthorizedException('La clave dinámica ya fue utilizada. Por favor solicita una nueva.');
+    }
 
     // Sincronizar Paciente en BD
     const datosDemograficos = registroOtp.datosPaciente || {};
     let paciente = await this.repositorioPaciente.findOne({
-      where: { numeroDocumento },
+      where: { tipoDocumento, numeroDocumento: String(numeroDocumento).trim() },
     });
 
     if (!paciente) {
@@ -335,6 +424,8 @@ export class AutenticacionService {
     // Generar JWT
     const cargaJwt = {
       sub: usuario.id,
+      // El token queda atado al tenant que lo emitió (no se puede reutilizar en otro)
+      tenant: this.request.tenant?.id,
       correoElectronico: usuario.correoElectronico,
       rol: usuario.rol,
       nombres: usuario.nombres,
@@ -391,6 +482,8 @@ export class AutenticacionService {
 
     const cargaJwt = {
       sub: usuario.id,
+      // El token queda atado al tenant que lo emitió (no se puede reutilizar en otro)
+      tenant: this.request.tenant?.id,
       correoElectronico: usuario.correoElectronico,
       rol: usuario.rol,
     };
