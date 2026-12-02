@@ -1,4 +1,7 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { IntegracionXeroService } from './integracion-xero.service';
 
@@ -117,6 +120,43 @@ describe('IntegracionXeroService', () => {
     await expect(
       servicio.generarAccesoVisor({ identificadorPaciente: 'TEST' }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(fetchSimulado).not.toHaveBeenCalled();
+  });
+
+  it('exige HTTPS fuera de desarrollo para no exponer la clave ni el ticket', async () => {
+    const servicio = crearServicio({
+      ...configuracionBase,
+      ENTORNO: 'production',
+      XERO_URL_TICKET: 'http://svfpviewer.sanvicentefundacion.com/ticket',
+    });
+
+    await expect(
+      servicio.generarAccesoVisor({ identificadorPaciente: 'TEST' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(fetchSimulado).not.toHaveBeenCalled();
+  });
+
+  it('no sigue redirecciones al pedir el ticket (evita reenviar credenciales)', async () => {
+    const servicio = crearServicio(configuracionBase);
+
+    await servicio.generarAccesoVisor({ identificadorPaciente: 'TEST' });
+
+    const [, opciones] = fetchSimulado.mock.calls[0] as [URL, RequestInit];
+    expect(opciones.redirect).toBe('error');
+  });
+
+  it('rechaza documentos o números de acceso con caracteres no permitidos', async () => {
+    const servicio = crearServicio(configuracionBase);
+
+    expect(() =>
+      servicio.construirIdentificadorPaciente('CC', '123&AccessionNumber=9'),
+    ).toThrow(BadRequestException);
+    await expect(
+      servicio.generarAccesoVisor({
+        identificadorPaciente: 'TEST',
+        numeroAcceso: '1&PatientID=OTRO',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(fetchSimulado).not.toHaveBeenCalled();
   });
 });

@@ -19,6 +19,7 @@ import { RespuestaApi } from '../common/interfaces/respuesta-api.interface';
  * Datos del usuario autenticado (req.user) que se usan para identificar al paciente.
  */
 export interface UsuarioSesionImagenes {
+  id?: string;
   pacienteId?: string;
   correoElectronico?: string;
   tipoDocumento?: string;
@@ -106,6 +107,11 @@ export class ImagenesDiagnosticasService {
       identificadorPaciente,
       numeroAcceso,
     });
+
+    // Auditoría de acceso a información clínica: quién y en qué modo (sin PII ni ticket).
+    this.logger.log(
+      `🩻 [AUDITORÍA] Acceso al visor Xero (${datos.modo}) generado para el usuario ${usuario?.id ?? 'desconocido'}`,
+    );
 
     return {
       exito: true,

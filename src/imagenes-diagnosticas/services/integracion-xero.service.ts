@@ -38,6 +38,11 @@ export class IntegracionXeroService {
   private static readonly PATRON_TICKET_VALIDO =
     /^[A-Za-z0-9%._~+\-/=]{4,512}$/;
 
+  /** Formatos permitidos para los datos que viajan a Xero (defensa ante inyección de parámetros). */
+  private static readonly PATRON_NUMERO_DOCUMENTO = /^[A-Za-z0-9-]{3,20}$/;
+  private static readonly PATRON_TIPO_DOCUMENTO = /^[A-Za-z]{1,4}$/;
+  private static readonly PATRON_NUMERO_ACCESO = /^[A-Za-z0-9-]{1,64}$/;
+
   constructor(private readonly configService: ConfigService) {}
 
   /**
@@ -104,6 +109,47 @@ export class IntegracionXeroService {
   }
 
   /**
+   * Valida una URL de configuración: debe ser absoluta, sin credenciales embebidas y,
+   * fuera de desarrollo, obligatoriamente HTTPS (los tickets y la clave viajan por ella).
+   *
+   * @param valor URL leída del .env.
+   * @param nombreVariable Nombre de la variable (para el log).
+   * @returns URL parseada.
+   * @author calvarez
+   */
+  private validarUrlSegura(valor: string, nombreVariable: string): URL {
+    let url: URL;
+    try {
+      url = new URL(valor);
+    } catch {
+      this.logger.error(`❌ ${nombreVariable} no es una URL válida`);
+      throw new ServiceUnavailableException(
+        'El visor de imágenes diagnósticas no está configurado correctamente.',
+      );
+    }
+
+    const entorno = (
+      this.configService.get<string>('ENTORNO') || ''
+    ).toLowerCase();
+    const esDesarrollo = ['development', 'desarrollo', 'local'].includes(
+      entorno,
+    );
+    const protocoloInvalido =
+      url.protocol !== 'https:' && !(esDesarrollo && url.protocol === 'http:');
+
+    if (protocoloInvalido || url.username || url.password) {
+      this.logger.error(
+        `❌ ${nombreVariable} debe usar HTTPS y no incluir credenciales en la URL`,
+      );
+      throw new ServiceUnavailableException(
+        'El visor de imágenes diagnósticas no está configurado correctamente.',
+      );
+    }
+    url.hash = '';
+    return url;
+  }
+
+  /**
    * Construye el identificador de paciente que espera Xero a partir del formato
    * configurado en XERO_FORMATO_ID_PACIENTE (ej. "{numeroDocumento}" o "{tipoDocumento}{numeroDocumento}").
    *
@@ -120,9 +166,22 @@ export class IntegracionXeroService {
       'XERO_FORMATO_ID_PACIENTE',
       '{numeroDocumento}',
     );
+    const tipo = (tipoDocumento || '').trim().toUpperCase();
+    const numero = (numeroDocumento || '').trim();
+
+    if (
+      !IntegracionXeroService.PATRON_NUMERO_DOCUMENTO.test(numero) ||
+      (formato.includes('{tipoDocumento}') &&
+        !IntegracionXeroService.PATRON_TIPO_DOCUMENTO.test(tipo))
+    ) {
+      throw new BadRequestException(
+        'El documento del paciente en sesión no tiene un formato válido.',
+      );
+    }
+
     return formato
-      .replaceAll('{tipoDocumento}', (tipoDocumento || '').trim().toUpperCase())
-      .replaceAll('{numeroDocumento}', (numeroDocumento || '').trim());
+      .replaceAll('{tipoDocumento}', tipo)
+      .replaceAll('{numeroDocumento}', numero);
   }
 
   /**
@@ -154,17 +213,7 @@ export class IntegracionXeroService {
       visualizacionInicial.set(clave, valor),
     );
 
-    let url: URL;
-    try {
-      url = new URL(urlTicket);
-    } catch {
-      this.logger.error(
-        `❌ XERO_URL_TICKET no es una URL válida: ${urlTicket}`,
-      );
-      throw new ServiceUnavailableException(
-        'La URL del servicio de imágenes diagnósticas no es válida.',
-      );
-    }
+    const url = this.validarUrlSegura(urlTicket, 'XERO_URL_TICKET');
 
     url.searchParams.set('ticketUser', usuario);
     url.searchParams.set(
@@ -189,17 +238,12 @@ export class IntegracionXeroService {
    * @author calvarez
    */
   private construirUrlVisor(ticket: string): string {
-    const urlVisor = this.obtenerVariableObligatoria('XERO_URL_VISOR');
-    try {
-      const url = new URL(urlVisor);
-      url.search = '';
-      return `${url.toString()}?ticket=${ticket}`;
-    } catch {
-      this.logger.error(`❌ XERO_URL_VISOR no es una URL válida: ${urlVisor}`);
-      throw new ServiceUnavailableException(
-        'La URL del visor de imágenes diagnósticas no es válida.',
-      );
-    }
+    const url = this.validarUrlSegura(
+      this.obtenerVariableObligatoria('XERO_URL_VISOR'),
+      'XERO_URL_VISOR',
+    );
+    url.search = '';
+    return `${url.toString()}?ticket=${ticket}`;
   }
 
   /**
@@ -218,6 +262,12 @@ export class IntegracionXeroService {
         'No se encontró la identificación del paciente.',
       );
     }
+    if (
+      solicitud.numeroAcceso &&
+      !IntegracionXeroService.PATRON_NUMERO_ACCESO.test(solicitud.numeroAcceso)
+    ) {
+      throw new BadRequestException('El número de acceso no es válido.');
+    }
 
     const url = this.construirUrlTicket(solicitud);
     const usuario = this.obtenerVariableObligatoria('XERO_USUARIO');
@@ -233,6 +283,8 @@ export class IntegracionXeroService {
     try {
       respuesta = await fetch(url, {
         method: 'GET',
+        // No seguir redirecciones: evita reenviar la clave de Xero a otro host (SSRF / fuga de credenciales).
+        redirect: 'error',
         headers: {
           Authorization: `Basic ${credenciales}`,
           Accept: 'text/plain, */*',
