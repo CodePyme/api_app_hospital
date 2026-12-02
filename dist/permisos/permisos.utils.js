@@ -9,6 +9,7 @@ const PERMISOS_DEFAULT_PACIENTE = [
     'citas.cancelar',
     'resultados.ver',
     'resultados.descargar',
+    'imagenes.ver',
     'historia.ver',
     'historia.descargar',
     'medicamentos.ver',
