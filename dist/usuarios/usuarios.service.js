@@ -58,7 +58,7 @@ const super_admin_util_1 = require("../common/utils/super-admin.util");
 const RELACIONES_PERMISOS = { rolEntidad: { permisos: true }, permisosDirectos: true };
 let UsuariosService = class UsuariosService {
     request;
-    RONDAS_HASH = 10;
+    RONDAS_HASH = 12;
     constructor(request) {
         this.request = request;
     }
@@ -72,7 +72,8 @@ let UsuariosService = class UsuariosService {
         return this.request.tenantConexion.getRepository(permiso_entity_1.Permiso);
     }
     get usuarioAutenticado() {
-        return this.request.user;
+        const usuario = this.request.user;
+        return usuario;
     }
     get esSuperAdmin() {
         return this.usuarioAutenticado?.esSuperAdmin === true;
@@ -259,7 +260,7 @@ let UsuariosService = class UsuariosService {
             usuario.nombres = actualizarUsuarioDto.nombres.trim();
         if (actualizarUsuarioDto.apellidos !== undefined)
             usuario.apellidos = actualizarUsuarioDto.apellidos.trim();
-        if (actualizarUsuarioDto.contrasena && actualizarUsuarioDto.contrasena.trim().length >= 6) {
+        if (actualizarUsuarioDto.contrasena && actualizarUsuarioDto.contrasena.trim().length >= 10) {
             usuario.contrasena = await bcrypt.hash(actualizarUsuarioDto.contrasena.trim(), this.RONDAS_HASH);
         }
         if (actualizarUsuarioDto.activo !== undefined) {

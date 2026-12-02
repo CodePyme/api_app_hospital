@@ -75,6 +75,12 @@ exports.CATALOGO_PERMISOS = [
         modulo: 'resultados',
     },
     {
+        codigo: 'resultados.consultar_pacientes',
+        nombre: 'Consultar Resultados de Pacientes',
+        descripcion: 'Permite al personal clínico consultar resultados de cualquier paciente (queda en auditoría)',
+        modulo: 'resultados',
+    },
+    {
         codigo: 'historia.ver',
         nombre: 'Ver Historia Clínica',
         descripcion: 'Permite consultar el historial de atenciones clínicas',

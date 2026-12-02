@@ -1,6 +1,7 @@
 import {
   Injectable,
   NotFoundException,
+  BadRequestException,
   ConflictException,
   Inject,
   Scope,
@@ -199,14 +200,28 @@ export class PacientesService {
     };
   }
 
+  /**
+   * Busca pacientes por nombre, apellido, documento o correo.
+   *
+   * @param termino Texto a buscar (mínimo 3 caracteres).
+   * @returns Hasta 50 pacientes coincidentes.
+   * @modified calvarez 2026-12-01 - Término mínimo, comodines escapados y máximo 50 resultados
+   *   (antes un término vacío devolvía toda la base de pacientes).
+   */
   async buscarPacientes(termino: string): Promise<RespuestaApi<Paciente[]>> {
+    const terminoLimpio = String(termino ?? '').trim().slice(0, 100);
+    if (terminoLimpio.length < 3) {
+      throw new BadRequestException('El término de búsqueda debe tener al menos 3 caracteres.');
+    }
+    const patron = `%${terminoLimpio.replace(/[\\%_]/g, (caracter) => `\\${caracter}`)}%`;
     const resultados = await this.repositorioPaciente
       .createQueryBuilder('paciente')
-      .where('paciente.nombres ILIKE :termino', { termino: `%${termino}%` })
-      .orWhere('paciente.apellidos ILIKE :termino', { termino: `%${termino}%` })
-      .orWhere('paciente.numeroDocumento ILIKE :termino', { termino: `%${termino}%` })
-      .orWhere('paciente.correoElectronico ILIKE :termino', { termino: `%${termino}%` })
+      .where('paciente.nombres ILIKE :patron', { patron })
+      .orWhere('paciente.apellidos ILIKE :patron', { patron })
+      .orWhere('paciente.numeroDocumento ILIKE :patron', { patron })
+      .orWhere('paciente.correoElectronico ILIKE :patron', { patron })
       .orderBy('paciente.apellidos', 'ASC')
+      .take(50)
       .getMany();
 
     return {

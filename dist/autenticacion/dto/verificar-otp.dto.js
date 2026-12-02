@@ -30,8 +30,8 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsNotEmpty)({ message: 'El código OTP es requerido' }),
     (0, class_validator_1.IsString)({ message: 'El código OTP debe ser numérico' }),
-    (0, class_validator_1.Length)(4, 4, { message: 'El código debe tener exactamente 4 dígitos' }),
-    (0, class_validator_1.Matches)(/^[0-9]{4}$/, { message: 'El código debe contener solo números' }),
+    (0, class_validator_1.Length)(6, 6, { message: 'El código debe tener exactamente 6 dígitos' }),
+    (0, class_validator_1.Matches)(/^[0-9]{6}$/, { message: 'El código debe contener solo números' }),
     __metadata("design:type", String)
 ], VerificarOtpDto.prototype, "codigoOtp", void 0);
 //# sourceMappingURL=verificar-otp.dto.js.map

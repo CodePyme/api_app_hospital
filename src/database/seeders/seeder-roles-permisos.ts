@@ -94,6 +94,7 @@ export class SeederRolesPermisos implements OnApplicationBootstrap {
                 'citas.gestionar',
                 'resultados.ver',
                 'resultados.descargar',
+                'resultados.consultar_pacientes',
                 'historia.ver',
                 'historia.descargar',
                 'medicamentos.ver',

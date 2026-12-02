@@ -13,6 +13,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PacientesController = void 0;
+const paginacion_util_1 = require("../common/utils/paginacion.util");
 const common_1 = require("@nestjs/common");
 const pacientes_service_1 = require("./pacientes.service");
 const crear_paciente_dto_1 = require("./dto/crear-paciente.dto");
@@ -29,9 +30,8 @@ let PacientesController = class PacientesController {
         return this.pacientesService.crearPaciente(crearPacienteDto);
     }
     async obtenerTodosPacientes(pagina, limite) {
-        const numeroPagina = pagina ? parseInt(pagina, 10) : 1;
-        const numeroLimite = limite ? parseInt(limite, 10) : 10;
-        return this.pacientesService.obtenerTodosPacientes(numeroPagina, numeroLimite);
+        const paginacion = (0, paginacion_util_1.normalizarPaginacion)(pagina, limite);
+        return this.pacientesService.obtenerTodosPacientes(paginacion.pagina, paginacion.limite);
     }
     async buscarPacientes(termino) {
         return this.pacientesService.buscarPacientes(termino);

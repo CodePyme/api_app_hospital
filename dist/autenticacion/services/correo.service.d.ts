@@ -16,5 +16,7 @@ export declare class CorreoService {
     constructor(configService: ConfigService);
     private inicializarTransporter;
     enviarCodigoOtp(parametros: ParametrosCorreoOtp): Promise<boolean>;
+    private enmascararCorreo;
+    private escaparHtml;
     private generarPlantillaOtp;
 }

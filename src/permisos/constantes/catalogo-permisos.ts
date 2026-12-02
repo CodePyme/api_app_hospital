@@ -86,6 +86,13 @@ export const CATALOGO_PERMISOS: DefinicionPermiso[] = [
     descripcion: 'Permite descargar reportes y PDFs de resultados diagnósticos',
     modulo: 'resultados',
   },
+  {
+    codigo: 'resultados.consultar_pacientes',
+    nombre: 'Consultar Resultados de Pacientes',
+    descripcion:
+      'Permite al personal clínico consultar resultados de cualquier paciente (queda en auditoría)',
+    modulo: 'resultados',
+  },
 
   // Historia Clínica
   {

@@ -1,3 +1,4 @@
+import { normalizarPaginacion } from '../common/utils/paginacion.util';
 import {
   Body,
   Controller,
@@ -59,9 +60,8 @@ export class CitasController {
     @Query('pagina') pagina?: string,
     @Query('limite') limite?: string,
   ) {
-    const numeroPagina = pagina ? parseInt(pagina, 10) : 1;
-    const numeroLimite = limite ? parseInt(limite, 10) : 10;
-    return this.citasService.obtenerTodasLasCitas(numeroPagina, numeroLimite, req.user);
+    const paginacion = normalizarPaginacion(pagina, limite);
+    return this.citasService.obtenerTodasLasCitas(paginacion.pagina, paginacion.limite, req.user);
   }
 
   @RequierePermisos('citas.gestionar')

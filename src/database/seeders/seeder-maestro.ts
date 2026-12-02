@@ -1,3 +1,4 @@
+import { esEntornoDesarrollo } from '../../common/utils/entorno.util';
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -26,7 +27,10 @@ export class SeederMaestro implements OnApplicationBootstrap {
   ) { }
 
   async onApplicationBootstrap(): Promise<void> {
-    await this.garantizarTenantDesarrollo();
+    // El tenant de desarrollo (localhost → BD maestra) solo existe en desarrollo
+    if (esEntornoDesarrollo()) {
+      await this.garantizarTenantDesarrollo();
+    }
 
     // Si estamos en producción (o para forzar setup), creamos el tenant productivo
     if (process.env.ENTORNO === 'production' || process.env.CORS_ORIGINS?.includes('portalpacientesf.codepyme.io')) {

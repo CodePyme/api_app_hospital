@@ -14,6 +14,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 var SeederMaestro_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.SeederMaestro = void 0;
+const entorno_util_1 = require("../../common/utils/entorno.util");
 const common_1 = require("@nestjs/common");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
@@ -28,7 +29,9 @@ let SeederMaestro = SeederMaestro_1 = class SeederMaestro {
         this.connectionManager = connectionManager;
     }
     async onApplicationBootstrap() {
-        await this.garantizarTenantDesarrollo();
+        if ((0, entorno_util_1.esEntornoDesarrollo)()) {
+            await this.garantizarTenantDesarrollo();
+        }
         if (process.env.ENTORNO === 'production' || process.env.CORS_ORIGINS?.includes('portalpacientesf.codepyme.io')) {
             await this.garantizarTenantProduccion();
         }

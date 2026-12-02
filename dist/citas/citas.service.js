@@ -72,7 +72,7 @@ let CitasService = CitasService_1 = class CitasService {
                 datos: [],
             };
         }
-        this.logger.log(`📅 Consultando citas para paciente doc: ${numeroDocumento} (${tipoDocumento})`);
+        this.logger.log(`📅 Consultando citas del usuario ${usuario?.id}`);
         const resultadoSap = await this.integracionCitasService.consultarAgendaPaciente({
             tipoDocumento: tipoDocumento || 'CC',
             numeroDocumento,
