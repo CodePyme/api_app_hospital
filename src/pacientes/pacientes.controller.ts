@@ -1,3 +1,4 @@
+import { normalizarPaginacion } from '../common/utils/paginacion.util';
 import {
   Body,
   Controller,
@@ -36,9 +37,8 @@ export class PacientesController {
     @Query('pagina') pagina?: string,
     @Query('limite') limite?: string,
   ) {
-    const numeroPagina = pagina ? parseInt(pagina, 10) : 1;
-    const numeroLimite = limite ? parseInt(limite, 10) : 10;
-    return this.pacientesService.obtenerTodosPacientes(numeroPagina, numeroLimite);
+    const paginacion = normalizarPaginacion(pagina, limite);
+    return this.pacientesService.obtenerTodosPacientes(paginacion.pagina, paginacion.limite);
   }
 
   @RequierePermisos('pacientes.ver')

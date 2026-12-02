@@ -10,7 +10,7 @@ export class SeederUsuarioAdmin implements OnApplicationBootstrap {
   private readonly logger = new Logger(SeederUsuarioAdmin.name);
 
   private readonly CORREO_ADMIN = 'admin@codepyme.com';
-  private readonly RONDAS_HASH = 10;
+  private readonly RONDAS_HASH = 12;
 
   constructor(
     private readonly tenantService: TenantService,

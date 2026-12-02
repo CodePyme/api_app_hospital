@@ -36,7 +36,7 @@ const RELACIONES_PERMISOS = { rolEntidad: { permisos: true }, permisosDirectos: 
 
 @Injectable({ scope: Scope.REQUEST })
 export class UsuariosService {
-  private readonly RONDAS_HASH = 10;
+  private readonly RONDAS_HASH = 12;
 
   constructor(@Inject(REQUEST) private readonly request: Request) {}
 
@@ -53,7 +53,8 @@ export class UsuariosService {
   }
 
   private get usuarioAutenticado(): UsuarioAutenticado | undefined {
-    return this.request.user as UsuarioAutenticado | undefined;
+    const usuario: UsuarioAutenticado | undefined = this.request.user;
+    return usuario;
   }
 
   /**
@@ -366,7 +367,7 @@ export class UsuariosService {
     if (actualizarUsuarioDto.nombres !== undefined) usuario.nombres = actualizarUsuarioDto.nombres.trim();
     if (actualizarUsuarioDto.apellidos !== undefined) usuario.apellidos = actualizarUsuarioDto.apellidos.trim();
 
-    if (actualizarUsuarioDto.contrasena && actualizarUsuarioDto.contrasena.trim().length >= 6) {
+    if (actualizarUsuarioDto.contrasena && actualizarUsuarioDto.contrasena.trim().length >= 10) {
       usuario.contrasena = await bcrypt.hash(actualizarUsuarioDto.contrasena.trim(), this.RONDAS_HASH);
     }
 

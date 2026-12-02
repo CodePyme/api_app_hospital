@@ -5,7 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  MinLength,
+  Matches,
 } from 'class-validator';
 
 export class ActualizarUsuarioDto {
@@ -23,7 +23,9 @@ export class ActualizarUsuarioDto {
 
   @IsString()
   @IsOptional()
-  @MinLength(6, { message: 'La contraseña debe tener al menos 6 caracteres' })
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).{10,}$/, {
+    message: 'La contraseña debe tener al menos 10 caracteres e incluir letras y números',
+  })
   contrasena?: string;
 
   @IsUUID('4', { message: 'El rol seleccionado no es válido' })
