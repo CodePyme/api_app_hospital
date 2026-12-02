@@ -122,17 +122,7 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
         const timeoutMs = this.configService.get('DEMOGRAFICOS_TIMEOUT_MS', 10000);
         const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER');
         const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS');
-        console.log('\n======================================================');
-        console.log('🚀 [PETICIÓN A SAP PO / HOSPITAL]');
-        console.log('URL:', urlCompleta);
-        console.log('Parámetros:', {
-            Centro_Sanitario: centroSanitario,
-            Tipo_documento: tipoDocSap,
-            Numero_documento: numeroDocLimpio,
-            Fecha_nacimiento_ingresada: parametros.fechaNacimiento,
-        });
-        console.log('======================================================\n');
-        this.logger.log(`🏥 [GET SAP PO] Consultando demográficos en: ${urlCompleta}`);
+        this.logger.log(`🏥 [GET SAP PO] Consultando demográficos en: ${urlCompleta.split('?')[0]}`);
         try {
             const headers = {
                 Accept: 'application/json',
@@ -154,25 +144,18 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
             }).finally(() => clearTimeout(temporizador));
             if (respuesta.ok) {
                 const datos = await respuesta.json();
-                console.log('\n======================================================');
-                console.log('📥 [RESPUESTA DEL API HOSPITAL / SAP PO] HTTP Status:', respuesta.status);
-                console.log(JSON.stringify(datos, null, 2));
-                console.log('======================================================\n');
-                this.logger.log(`📥 Respuesta recibida de SAP PO: ${JSON.stringify(datos)}`);
+                this.logger.log('📥 Respuesta recibida de SAP PO');
                 if (datos?.IdMessageDatosPaciente && datos.IdMessageDatosPaciente !== '000') {
-                    console.error(`❌ SAP PO rechazó la búsqueda [${datos.IdMessageDatosPaciente}]: ${datos.MessageDatosPaciente}`);
                     this.logger.warn(`❌ SAP PO rechazó la búsqueda [${datos.IdMessageDatosPaciente}]: ${datos.MessageDatosPaciente}`);
                     throw new common_1.BadRequestException(datos.MessageDatosPaciente || 'No se encontró el paciente con la información suministrada.');
                 }
                 const paciente = this.mapearRespuestaDemograficos(datos, parametros);
                 if (paciente) {
-                    console.log('✅ Paciente extraído correctamente:', paciente);
                     if (paciente.fechaNacimiento && parametros.fechaNacimiento) {
                         const fechaSapNorm = this.normalizarFecha(paciente.fechaNacimiento);
                         const fechaIngresadaNorm = this.normalizarFecha(parametros.fechaNacimiento);
                         if (fechaSapNorm !== fechaIngresadaNorm) {
-                            console.error(`❌ Fecha de nacimiento no coincide para doc ${numeroDocLimpio}: SAP=${fechaSapNorm} vs Ingresada=${fechaIngresadaNorm}`);
-                            this.logger.warn(`❌ Fecha de nacimiento no coincide para doc ${numeroDocLimpio}: SAP=${fechaSapNorm} vs Ingresada=${fechaIngresadaNorm}`);
+                            this.logger.warn('❌ La fecha de nacimiento no coincide con la registrada en SAP');
                             throw new common_1.BadRequestException('La fecha de nacimiento no coincide con la registrada en el sistema.');
                         }
                     }
@@ -181,14 +164,9 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
             }
             else {
                 const errorText = await respuesta.text().catch(() => '');
-                console.error('\n======================================================');
-                console.error(`❌ [ERROR HTTP SAP PO] Status: ${respuesta.status} ${respuesta.statusText}`);
-                console.error('Detalle:', errorText);
-                console.error('======================================================\n');
                 this.logger.error(`❌ Error HTTP en SAP PO: Status ${respuesta.status} ${respuesta.statusText} - Detalle: ${errorText}`);
                 if (respuesta.status === 401 || respuesta.status === 403) {
-                    console.error(`❌ [AUTENTICACIÓN RECHAZADA POR SAP PO] Usuario: ${authUser} - Status: ${respuesta.status}`);
-                    throw new common_1.BadRequestException('Error de autenticación con el servicio de SAP PO (HTTP 401 - Not Authorized). Por favor verifica el usuario y contraseña en el archivo .env.');
+                    throw new common_1.BadRequestException('El servicio de datos del hospital no está disponible en este momento.');
                 }
                 throw new common_1.BadRequestException(`El servicio del hospital retornó un error (HTTP ${respuesta.status}).`);
             }
@@ -197,12 +175,8 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
             if (error instanceof common_1.BadRequestException) {
                 throw error;
             }
-            console.error('\n======================================================');
-            console.error('❌ [ERROR DE CONEXIÓN A SAP PO]');
-            console.error('Mensaje:', error.message);
-            console.error('======================================================\n');
-            this.logger.error(`❌ Error de conexión al endpoint de SAP PO (${urlCompleta}): ${error.message}`, error.stack);
-            throw new common_1.BadRequestException(`No fue posible comunicarse con el servicio de datos del hospital (${error.message}). Por favor verifica la red y configuración en .env.`);
+            this.logger.error(`❌ Error de conexión al endpoint de SAP PO (${urlCompleta.split('?')[0]}): ${error.message}`, error.stack);
+            throw new common_1.ServiceUnavailableException('No fue posible comunicarse con el servicio de datos del hospital. Intenta de nuevo más tarde.');
         }
         return null;
     }
@@ -218,11 +192,6 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
         const timeoutMs = this.configService.get('DEMOGRAFICOS_TIMEOUT_MS', 15000);
         const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER');
         const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS');
-        console.log('\n======================================================');
-        console.log('🚀 [CONSULTA SAP PO POR EPISODIO]');
-        console.log('URL:', urlCompleta);
-        console.log('Parámetros:', { Centro_Sanitario: centroSanitario, Episodio: episodioLimpio });
-        console.log('======================================================\n');
         try {
             const headers = {
                 Accept: 'application/json',
@@ -240,10 +209,6 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
             }).finally(() => clearTimeout(temporizador));
             if (respuesta.ok) {
                 const datos = await respuesta.json();
-                console.log('\n======================================================');
-                console.log('📥 [RESPUESTA EPISODIO SAP PO] HTTP Status:', respuesta.status);
-                console.log(JSON.stringify(datos, null, 2));
-                console.log('======================================================\n');
                 if (datos?.IdMessageDatosPaciente && datos.IdMessageDatosPaciente !== '000') {
                     throw new common_1.BadRequestException(datos.MessageDatosPaciente || `No se encontró información para el episodio ${episodioLimpio}.`);
                 }
@@ -263,7 +228,7 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
             if (error instanceof common_1.BadRequestException)
                 throw error;
             this.logger.error(`❌ Error de conexión al consultar episodio en SAP PO: ${error.message}`);
-            throw new common_1.BadRequestException(`No fue posible consultar el episodio: ${error.message}`);
+            throw new common_1.BadRequestException('No fue posible consultar el episodio en este momento.');
         }
     }
     mapearRespuestaDemograficos(datos, parametros) {

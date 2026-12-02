@@ -13,16 +13,15 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CitasController = void 0;
+const paginacion_util_1 = require("../common/utils/paginacion.util");
 const common_1 = require("@nestjs/common");
 const citas_service_1 = require("./citas.service");
 const crear_cita_dto_1 = require("./dto/crear-cita.dto");
 const actualizar_cita_dto_1 = require("./dto/actualizar-cita.dto");
 const cancelar_cita_dto_1 = require("./dto/cancelar-cita.dto");
 const jwt_autenticacion_guard_1 = require("../common/guards/jwt-autenticacion.guard");
-const roles_guard_1 = require("../common/guards/roles.guard");
-const roles_decorator_1 = require("../common/decorators/roles.decorator");
-const usuario_entity_1 = require("../autenticacion/entities/usuario.entity");
-const PERSONAL_CLINICO = [usuario_entity_1.RolUsuario.ADMINISTRADOR, usuario_entity_1.RolUsuario.MEDICO, usuario_entity_1.RolUsuario.RECEPCIONISTA];
+const permisos_guard_1 = require("../common/guards/permisos.guard");
+const permisos_decorator_1 = require("../common/decorators/permisos.decorator");
 let CitasController = class CitasController {
     citasService;
     constructor(citasService) {
@@ -40,9 +39,8 @@ let CitasController = class CitasController {
         return this.citasService.crearCita(crearCitaDto);
     }
     async obtenerTodasLasCitas(req, pagina, limite) {
-        const numeroPagina = pagina ? parseInt(pagina, 10) : 1;
-        const numeroLimite = limite ? parseInt(limite, 10) : 10;
-        return this.citasService.obtenerTodasLasCitas(numeroPagina, numeroLimite, req.user);
+        const paginacion = (0, paginacion_util_1.normalizarPaginacion)(pagina, limite);
+        return this.citasService.obtenerTodasLasCitas(paginacion.pagina, paginacion.limite, req.user);
     }
     async obtenerCitasPorPaciente(pacienteId) {
         return this.citasService.obtenerCitasPorPaciente(pacienteId);
@@ -62,6 +60,7 @@ let CitasController = class CitasController {
 };
 exports.CitasController = CitasController;
 __decorate([
+    (0, permisos_decorator_1.RequierePermisos)('citas.ver'),
     (0, common_1.Get)('mis-citas'),
     __param(0, (0, common_1.Req)()),
     __metadata("design:type", Function),
@@ -69,6 +68,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], CitasController.prototype, "obtenerMisCitas", null);
 __decorate([
+    (0, permisos_decorator_1.RequierePermisos)('citas.cancelar'),
     (0, common_1.Post)('cancelar'),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Body)()),
@@ -77,7 +77,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], CitasController.prototype, "cancelarCitaPaciente", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(...PERSONAL_CLINICO),
+    (0, permisos_decorator_1.RequierePermisos)('citas.gestionar'),
     (0, common_1.Post)(),
     __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
@@ -85,6 +85,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], CitasController.prototype, "crearCita", null);
 __decorate([
+    (0, permisos_decorator_1.RequierePermisos)('citas.ver'),
     (0, common_1.Get)(),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Query)('pagina')),
@@ -94,7 +95,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], CitasController.prototype, "obtenerTodasLasCitas", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(...PERSONAL_CLINICO),
+    (0, permisos_decorator_1.RequierePermisos)('citas.gestionar'),
     (0, common_1.Get)('paciente/:pacienteId'),
     __param(0, (0, common_1.Param)('pacienteId')),
     __metadata("design:type", Function),
@@ -102,7 +103,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], CitasController.prototype, "obtenerCitasPorPaciente", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(...PERSONAL_CLINICO),
+    (0, permisos_decorator_1.RequierePermisos)('citas.gestionar'),
     (0, common_1.Get)(':id'),
     __param(0, (0, common_1.Param)('id')),
     __metadata("design:type", Function),
@@ -110,7 +111,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], CitasController.prototype, "obtenerCitaPorId", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(...PERSONAL_CLINICO),
+    (0, permisos_decorator_1.RequierePermisos)('citas.gestionar'),
     (0, common_1.Patch)(':id'),
     __param(0, (0, common_1.Param)('id')),
     __param(1, (0, common_1.Body)()),
@@ -119,7 +120,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], CitasController.prototype, "actualizarCita", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(...PERSONAL_CLINICO),
+    (0, permisos_decorator_1.RequierePermisos)('citas.gestionar'),
     (0, common_1.Patch)(':id/cancelar'),
     __param(0, (0, common_1.Param)('id')),
     __metadata("design:type", Function),
@@ -127,7 +128,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], CitasController.prototype, "cancelarCita", null);
 __decorate([
-    (0, roles_decorator_1.Roles)(usuario_entity_1.RolUsuario.ADMINISTRADOR),
+    (0, permisos_decorator_1.RequierePermisos)('citas.eliminar'),
     (0, common_1.Delete)(':id'),
     __param(0, (0, common_1.Param)('id')),
     __metadata("design:type", Function),
@@ -135,7 +136,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], CitasController.prototype, "eliminarCita", null);
 exports.CitasController = CitasController = __decorate([
-    (0, common_1.UseGuards)(jwt_autenticacion_guard_1.GuardJwtAutenticacion, roles_guard_1.RolesGuard),
+    (0, common_1.UseGuards)(jwt_autenticacion_guard_1.GuardJwtAutenticacion, permisos_guard_1.PermisosGuard),
     (0, common_1.Controller)('citas'),
     __metadata("design:paramtypes", [citas_service_1.CitasService])
 ], CitasController);

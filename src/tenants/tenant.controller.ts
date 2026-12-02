@@ -1,3 +1,4 @@
+import { normalizarPaginacion } from '../common/utils/paginacion.util';
 import {
   ClassSerializerInterceptor,
   Controller,
@@ -35,7 +36,8 @@ export class TenantController {
     @Query('pagina') pagina = 1,
     @Query('limite') limite = 10,
   ) {
-    return this.tenantService.obtenerTodosTenants(+pagina, +limite);
+    const paginacion = normalizarPaginacion(pagina, limite);
+    return this.tenantService.obtenerTodosTenants(paginacion.pagina, paginacion.limite);
   }
 
   /**

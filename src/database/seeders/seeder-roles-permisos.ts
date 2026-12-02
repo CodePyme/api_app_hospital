@@ -89,9 +89,13 @@ export class SeederRolesPermisos implements OnApplicationBootstrap {
               permisos: [
                 'dashboard.ver',
                 'pacientes.ver',
+                'pacientes.crear',
+                'pacientes.editar',
                 'citas.ver',
+                'citas.gestionar',
                 'resultados.ver',
                 'resultados.descargar',
+                'resultados.consultar_pacientes',
                 'historia.ver',
                 'historia.descargar',
                 'medicamentos.ver',
@@ -112,6 +116,7 @@ export class SeederRolesPermisos implements OnApplicationBootstrap {
                 'citas.ver',
                 'citas.crear',
                 'citas.cancelar',
+                'citas.gestionar',
               ]
                 .map((cod) => permisosMap.get(cod))
                 .filter((p): p is Permiso => Boolean(p)),
@@ -148,18 +153,22 @@ export class SeederRolesPermisos implements OnApplicationBootstrap {
           const rolPaciente = rolesMap.get('paciente');
 
           if (rolAdmin) {
-            const adminsSinRol = await repoUsuario.find({
-              where: [
-                { rol: RolUsuario.ADMINISTRADOR },
-                { correoElectronico: 'admin@codepyme.com' },
-                { correoElectronico: 'cristian@codepyme.com' },
-              ],
+            // Seguridad: nunca se asciende a nadie por su correo, y solo se vinculan al rol
+            // administrador los usuarios legacy SIN rol asignado. Antes se reasignaba rolAdmin a
+            // todo usuario con enum ADMINISTRADOR, lo que convertía en administrador total a
+            // cualquier usuario con un rol personalizado en cada arranque.
+            const administradores = await repoUsuario.find({
+              where: { rol: RolUsuario.ADMINISTRADOR },
             });
 
-            for (const admin of adminsSinRol) {
-              if (!admin.rolId || admin.rolId !== rolAdmin.id) {
+            for (const admin of administradores) {
+              if (!admin.rolId) {
                 admin.rolId = rolAdmin.id;
-                admin.rol = RolUsuario.ADMINISTRADOR;
+                await repoUsuario.save(admin);
+              } else if (admin.rolId !== rolAdmin.id) {
+                // Usuario con rol personalizado que quedó con el enum ADMINISTRADOR: se corrige
+                // para que sus accesos salgan solo de los permisos de su rol.
+                admin.rol = RolUsuario.PERSONALIZADO;
                 await repoUsuario.save(admin);
               }
             }

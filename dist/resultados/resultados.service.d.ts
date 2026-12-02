@@ -36,6 +36,7 @@ export declare class ResultadosService {
         datos: any;
         status: any;
     }>;
-    proxyPdf(pdfUrlKey: string, res: Response): Promise<Response<any, Record<string, any>> | undefined>;
+    descargarPdfOrden(internalNumber: string, usuario: any, res: Response): Promise<void>;
+    private descargarPdfDesdeLabcore;
     private ordenPerteneceAlPaciente;
 }

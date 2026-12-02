@@ -1,8 +1,10 @@
-import { IsNotEmpty, IsString, MinLength } from 'class-validator';
+import { IsNotEmpty, IsString, Matches } from 'class-validator';
 
 export class CambiarContrasenaDto {
   @IsString()
   @IsNotEmpty()
-  @MinLength(6, { message: 'La nueva contraseña debe tener al menos 6 caracteres' })
+  @Matches(/^(?=.*[A-Za-z])(?=.*\d).{10,}$/, {
+    message: 'La contraseña debe tener al menos 10 caracteres e incluir letras y números',
+  })
   nuevaContrasena: string;
 }

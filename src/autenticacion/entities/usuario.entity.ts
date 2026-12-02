@@ -17,6 +17,8 @@ export enum RolUsuario {
   MEDICO = 'medico',
   RECEPCIONISTA = 'recepcionista',
   PACIENTE = 'paciente',
+  /** Usuario con un rol creado por la clínica: sus accesos salen solo de los permisos del rol. */
+  PERSONALIZADO = 'personalizado',
 }
 
 @Entity({ name: 'usuarios' })

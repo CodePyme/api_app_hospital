@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export interface DetalleCitaSap {
@@ -175,14 +175,14 @@ export class IntegracionCitasHospitalService {
 
     const urlCompleta = `${baseUrl}?${params.toString()}`;
     const timeoutMs = this.configService.get<number>('CITAS_TIMEOUT_MS', 15000);
-    const authUser = this.configService.get<string>('DEMOGRAFICOS_AUTH_USER', 'po_divergent');
-    const authPass = this.configService.get<string>('DEMOGRAFICOS_AUTH_PASS', 'QgXz18YcMqg4iu');
+    // Credenciales solo desde el .env (antes había usuario y clave de SAP PO escritos en el código)
+    const authUser = this.configService.get<string>('DEMOGRAFICOS_AUTH_USER');
+    const authPass = this.configService.get<string>('DEMOGRAFICOS_AUTH_PASS');
+    if (!authUser || !authPass) {
+      this.logger.error('❌ DEMOGRAFICOS_AUTH_USER / DEMOGRAFICOS_AUTH_PASS no están configurados en el .env');
+      throw new ServiceUnavailableException('El servicio de citas no está disponible en este momento.');
+    }
 
-    console.log('\n======================================================');
-    console.log('🚀 [CONSULTA AGENDA SAP PO]');
-    console.log('URL:', urlCompleta);
-    console.log('Paciente:', { tipoDocSap, numeroDocLimpio });
-    console.log('======================================================\n');
 
     try {
       const headers: Record<string, string> = {
@@ -206,10 +206,6 @@ export class IntegracionCitasHospitalService {
       if (respuesta.ok) {
         const datos = await respuesta.json();
 
-        console.log('\n======================================================');
-        console.log('📥 [RESPUESTA AGENDA SAP PO] HTTP Status:', respuesta.status);
-        console.log(JSON.stringify(datos, null, 2));
-        console.log('======================================================\n');
 
         return this.mapearRespuestaAgenda(datos);
       } else {
@@ -254,14 +250,14 @@ export class IntegracionCitasHospitalService {
 
     const urlCompleta = `${baseUrl}?${params.toString()}`;
     const timeoutMs = this.configService.get<number>('CITAS_TIMEOUT_MS', 15000);
-    const authUser = this.configService.get<string>('DEMOGRAFICOS_AUTH_USER', 'po_divergent');
-    const authPass = this.configService.get<string>('DEMOGRAFICOS_AUTH_PASS', 'QgXz18YcMqg4iu');
+    // Credenciales solo desde el .env (antes había usuario y clave de SAP PO escritos en el código)
+    const authUser = this.configService.get<string>('DEMOGRAFICOS_AUTH_USER');
+    const authPass = this.configService.get<string>('DEMOGRAFICOS_AUTH_PASS');
+    if (!authUser || !authPass) {
+      this.logger.error('❌ DEMOGRAFICOS_AUTH_USER / DEMOGRAFICOS_AUTH_PASS no están configurados en el .env');
+      throw new ServiceUnavailableException('El servicio de citas no está disponible en este momento.');
+    }
 
-    console.log('\n======================================================');
-    console.log('🚀 [CANCELACIÓN CITA SAP PO - PUT]');
-    console.log('URL:', urlCompleta);
-    console.log('Parámetros:', { IdCita: idCitaLimpio, IdMotivo: idMotivo, Limite_Horas: limiteHoras });
-    console.log('======================================================\n');
 
     try {
       const headers: Record<string, string> = {
@@ -284,10 +280,6 @@ export class IntegracionCitasHospitalService {
 
       if (respuesta.ok) {
         const datos = await respuesta.json();
-        console.log('\n======================================================');
-        console.log('📥 [RESPUESTA CANCELACIÓN SAP PO] HTTP Status:', respuesta.status);
-        console.log(JSON.stringify(datos, null, 2));
-        console.log('======================================================\n');
 
         const idMessage = datos?.IdMessage || '000';
         const message = datos?.Message || 'Cancelación procesada';
@@ -311,7 +303,7 @@ export class IntegracionCitasHospitalService {
       this.logger.error(`❌ Error de conexión al cancelar cita en SAP PO: ${error.message}`);
       return {
         idMessage: 'ERR_CONN',
-        message: `No fue posible comunicarse con el servicio de citas: ${error.message}`,
+        message: 'No fue posible comunicarse con el servicio de citas. Intenta de nuevo más tarde.',
         exitosa: false,
       };
     }

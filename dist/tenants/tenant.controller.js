@@ -13,6 +13,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TenantController = void 0;
+const paginacion_util_1 = require("../common/utils/paginacion.util");
 const common_1 = require("@nestjs/common");
 const tenant_service_1 = require("./tenant.service");
 const crear_tenant_dto_1 = require("./dto/crear-tenant.dto");
@@ -25,7 +26,8 @@ let TenantController = class TenantController {
         this.tenantService = tenantService;
     }
     obtenerTodos(pagina = 1, limite = 10) {
-        return this.tenantService.obtenerTodosTenants(+pagina, +limite);
+        const paginacion = (0, paginacion_util_1.normalizarPaginacion)(pagina, limite);
+        return this.tenantService.obtenerTodosTenants(paginacion.pagina, paginacion.limite);
     }
     obtenerPorId(id) {
         return this.tenantService.obtenerTenantPorId(id);

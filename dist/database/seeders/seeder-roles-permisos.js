@@ -93,9 +93,13 @@ let SeederRolesPermisos = SeederRolesPermisos_1 = class SeederRolesPermisos {
                             permisos: [
                                 'dashboard.ver',
                                 'pacientes.ver',
+                                'pacientes.crear',
+                                'pacientes.editar',
                                 'citas.ver',
+                                'citas.gestionar',
                                 'resultados.ver',
                                 'resultados.descargar',
+                                'resultados.consultar_pacientes',
                                 'historia.ver',
                                 'historia.descargar',
                                 'medicamentos.ver',
@@ -116,6 +120,7 @@ let SeederRolesPermisos = SeederRolesPermisos_1 = class SeederRolesPermisos {
                                 'citas.ver',
                                 'citas.crear',
                                 'citas.cancelar',
+                                'citas.gestionar',
                             ]
                                 .map((cod) => permisosMap.get(cod))
                                 .filter((p) => Boolean(p)),
@@ -147,17 +152,16 @@ let SeederRolesPermisos = SeederRolesPermisos_1 = class SeederRolesPermisos {
                     const rolAdmin = rolesMap.get('administrador');
                     const rolPaciente = rolesMap.get('paciente');
                     if (rolAdmin) {
-                        const adminsSinRol = await repoUsuario.find({
-                            where: [
-                                { rol: usuario_entity_1.RolUsuario.ADMINISTRADOR },
-                                { correoElectronico: 'admin@codepyme.com' },
-                                { correoElectronico: 'cristian@codepyme.com' },
-                            ],
+                        const administradores = await repoUsuario.find({
+                            where: { rol: usuario_entity_1.RolUsuario.ADMINISTRADOR },
                         });
-                        for (const admin of adminsSinRol) {
-                            if (!admin.rolId || admin.rolId !== rolAdmin.id) {
+                        for (const admin of administradores) {
+                            if (!admin.rolId) {
                                 admin.rolId = rolAdmin.id;
-                                admin.rol = usuario_entity_1.RolUsuario.ADMINISTRADOR;
+                                await repoUsuario.save(admin);
+                            }
+                            else if (admin.rolId !== rolAdmin.id) {
+                                admin.rol = usuario_entity_1.RolUsuario.PERSONALIZADO;
                                 await repoUsuario.save(admin);
                             }
                         }

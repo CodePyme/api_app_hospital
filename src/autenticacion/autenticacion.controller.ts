@@ -2,7 +2,6 @@ import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AutenticacionService } from './autenticacion.service';
 import { IniciarSesionDto } from './dto/iniciar-sesion.dto';
-import { RegistrarUsuarioDto } from './dto/registrar-usuario.dto';
 import { SolicitarOtpDto } from './dto/solicitar-otp.dto';
 import { VerificarOtpDto } from './dto/verificar-otp.dto';
 import { GuardJwtAutenticacion } from '../common/guards/jwt-autenticacion.guard';
@@ -37,15 +36,6 @@ export class AutenticacionController {
     return this.autenticacionService.verificarOtp(verificarOtpDto);
   }
 
-  /**
-   * Registro de usuario administrativo
-   * POST /api/v1/autenticacion/registrar
-   */
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
-  @Post('registrar')
-  async registrarUsuario(@Body() registrarUsuarioDto: RegistrarUsuarioDto) {
-    return this.autenticacionService.registrarUsuario(registrarUsuarioDto);
-  }
 
   /**
    * Inicio de sesión tradicional (correo/contraseña)

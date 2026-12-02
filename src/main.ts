@@ -1,3 +1,5 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { esEntornoDesarrollo } from './common/utils/entorno.util';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
@@ -18,12 +20,12 @@ function obtenerOrigenesPermitidos(): string[] | boolean {
     return origenesEnv.split(',').map((o) => o.trim()).filter(Boolean);
   }
 
-  const esProduccion = process.env.ENTORNO === 'production' || process.env.ENTORNO === 'prd';
-  if (esProduccion) {
-    // En producción nunca se abre a todos los orígenes por defecto: si falta la
-    // variable, se bloquea el acceso cross-origin hasta que se configure explícitamente.
+  // Solo en desarrollo explícito se abre a todos los orígenes. Cualquier otro entorno
+  // (incluido ENTORNO sin definir, QA o staging) bloquea el acceso cross-origin hasta que
+  // se configure CORS_ORIGINS.
+  if (!esEntornoDesarrollo()) {
     logger.warn(
-      '⚠️ CORS_ORIGINS no está configurada en producción: se bloquean todos los orígenes cross-origin.',
+      '⚠️ CORS_ORIGINS no está configurada: se bloquean todos los orígenes cross-origin.',
     );
     return [];
   }
@@ -46,7 +48,23 @@ async function iniciarAplicacion() {
   logger.log(`   CORS_ORIGINS: ${process.env.CORS_ORIGINS ? 'configurado' : 'no definido'}`);
   // ─────────────────────────────────────────────────────────────────────────
 
-  const aplicacion = await NestFactory.create(AppModule);
+  const aplicacion = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Detrás de Nginx (Forge) la IP real llega en X-Forwarded-For. Sin "trust proxy" todas las
+  // peticiones parecen venir del proxy: el límite por IP bloquearía a todo el hospital a la vez
+  // y la auditoría guardaría la IP del proxy. Se confía en un número exacto de saltos (nunca
+  // "true"), para que un cliente no pueda falsificar su IP.
+  const saltosProxy = parseInt(process.env.TRUST_PROXY_SALTOS ?? (esEntornoDesarrollo() ? '0' : '1'), 10);
+  if (Number.isFinite(saltosProxy) && saltosProxy > 0) {
+    aplicacion.set('trust proxy', saltosProxy);
+  }
+  logger.log(`   TRUST_PROXY : ${saltosProxy} salto(s)`);
+
+  if (!esEntornoDesarrollo() && process.env.DB_SINCRONIZAR === 'true') {
+    logger.warn(
+      '⚠️ DB_SINCRONIZAR=true fuera de desarrollo: TypeORM puede alterar o borrar columnas en producción. Use migraciones.',
+    );
+  }
 
   // Habilitar Helmet (Seguridad HTTP)
   aplicacion.use(helmet());

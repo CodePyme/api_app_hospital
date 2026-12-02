@@ -15,16 +15,31 @@ var TenantService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TenantService = void 0;
 const common_1 = require("@nestjs/common");
+const tenant_connection_manager_1 = require("./tenant-connection.manager");
 const typeorm_1 = require("@nestjs/typeorm");
 const typeorm_2 = require("typeorm");
 const tenant_entity_1 = require("./tenant.entity");
 let TenantService = TenantService_1 = class TenantService {
     repositorioTenant;
+    connectionManager;
     logger = new common_1.Logger(TenantService_1.name);
-    constructor(repositorioTenant) {
+    constructor(repositorioTenant, connectionManager) {
         this.repositorioTenant = repositorioTenant;
+        this.connectionManager = connectionManager;
+    }
+    validarHostPermitido(dbHost) {
+        if (dbHost === undefined)
+            return;
+        const permitidos = (process.env.TENANT_DB_HOSTS_PERMITIDOS ?? '')
+            .split(',')
+            .map((host) => host.trim().toLowerCase())
+            .filter(Boolean);
+        if (permitidos.length > 0 && !permitidos.includes(dbHost.trim().toLowerCase())) {
+            throw new common_1.BadRequestException('El servidor de base de datos no está permitido.');
+        }
     }
     async crearTenant(crearTenantDto) {
+        this.validarHostPermitido(crearTenantDto.dbHost);
         const dominioExistente = await this.repositorioTenant.findOne({
             where: { dominio: crearTenantDto.dominio },
         });
@@ -101,8 +116,21 @@ let TenantService = TenantService_1 = class TenantService {
                 throw new common_1.ConflictException(`Ya existe un tenant con el slug "${actualizarTenantDto.slug}"`);
             }
         }
+        const cambiaConexion = (actualizarTenantDto.dbHost !== undefined && actualizarTenantDto.dbHost !== tenant.dbHost) ||
+            (actualizarTenantDto.dbPort !== undefined && Number(actualizarTenantDto.dbPort) !== Number(tenant.dbPort)) ||
+            (actualizarTenantDto.dbUsername !== undefined && actualizarTenantDto.dbUsername !== tenant.dbUsername) ||
+            (actualizarTenantDto.dbDatabase !== undefined && actualizarTenantDto.dbDatabase !== tenant.dbDatabase);
+        if (cambiaConexion && !actualizarTenantDto.dbPassword) {
+            throw new common_1.BadRequestException('Para cambiar el servidor, puerto, usuario o base de datos debe enviar nuevamente la contraseña de la BD.');
+        }
+        this.validarHostPermitido(actualizarTenantDto.dbHost);
+        const dominioAnterior = tenant.dominio;
         Object.assign(tenant, actualizarTenantDto);
         const tenantActualizado = await this.repositorioTenant.save(tenant);
+        await this.connectionManager.cerrarConexion(dominioAnterior);
+        if (tenantActualizado.dominio !== dominioAnterior) {
+            await this.connectionManager.cerrarConexion(tenantActualizado.dominio);
+        }
         return {
             exito: true,
             mensaje: 'Tenant actualizado exitosamente',
@@ -148,6 +176,7 @@ exports.TenantService = TenantService;
 exports.TenantService = TenantService = TenantService_1 = __decorate([
     (0, common_1.Injectable)(),
     __param(0, (0, typeorm_1.InjectRepository)(tenant_entity_1.Tenant)),
-    __metadata("design:paramtypes", [typeorm_2.Repository])
+    __metadata("design:paramtypes", [typeorm_2.Repository,
+        tenant_connection_manager_1.TenantConnectionManager])
 ], TenantService);
 //# sourceMappingURL=tenant.service.js.map

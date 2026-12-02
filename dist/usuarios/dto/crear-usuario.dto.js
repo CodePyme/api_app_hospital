@@ -38,7 +38,9 @@ __decorate([
 ], CrearUsuarioDto.prototype, "correoElectronico", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
-    (0, class_validator_1.MinLength)(6, { message: 'La contraseña debe tener al menos 6 caracteres' }),
+    (0, class_validator_1.Matches)(/^(?=.*[A-Za-z])(?=.*\d).{10,}$/, {
+        message: 'La contraseña debe tener al menos 10 caracteres e incluir letras y números',
+    }),
     __metadata("design:type", String)
 ], CrearUsuarioDto.prototype, "contrasena", void 0);
 __decorate([

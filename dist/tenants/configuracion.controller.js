@@ -16,6 +16,9 @@ exports.ConfiguracionController = void 0;
 const common_1 = require("@nestjs/common");
 const tenant_service_1 = require("./tenant.service");
 const jwt_autenticacion_guard_1 = require("../common/guards/jwt-autenticacion.guard");
+const permisos_guard_1 = require("../common/guards/permisos.guard");
+const permisos_decorator_1 = require("../common/decorators/permisos.decorator");
+const actualizar_configuracion_dto_1 = require("./dto/actualizar-configuracion.dto");
 let ConfiguracionController = class ConfiguracionController {
     tenantService;
     constructor(tenantService) {
@@ -34,16 +37,9 @@ let ConfiguracionController = class ConfiguracionController {
             },
         };
     }
-    async actualizarConfiguracion(req, body) {
-        const usuario = req.user;
-        if (usuario.rol !== 'administrador') {
-            return {
-                exito: false,
-                mensaje: 'Acceso denegado. Se requiere rol de administrador.',
-            };
-        }
+    async actualizarConfiguracion(req, dto) {
         const tenant = req.tenant;
-        const configuracionActualizada = await this.tenantService.actualizarBranding(tenant.id, body);
+        const configuracionActualizada = await this.tenantService.actualizarBranding(tenant.id, dto);
         return {
             exito: true,
             mensaje: 'Configuración actualizada exitosamente',
@@ -66,11 +62,12 @@ __decorate([
 ], ConfiguracionController.prototype, "obtenerConfiguracion", null);
 __decorate([
     (0, common_1.Patch)(),
-    (0, common_1.UseGuards)(jwt_autenticacion_guard_1.GuardJwtAutenticacion),
+    (0, common_1.UseGuards)(jwt_autenticacion_guard_1.GuardJwtAutenticacion, permisos_guard_1.PermisosGuard),
+    (0, permisos_decorator_1.RequierePermisos)('configuracion.editar'),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:paramtypes", [Object, actualizar_configuracion_dto_1.ActualizarConfiguracionDto]),
     __metadata("design:returntype", Promise)
 ], ConfiguracionController.prototype, "actualizarConfiguracion", null);
 exports.ConfiguracionController = ConfiguracionController = __decorate([

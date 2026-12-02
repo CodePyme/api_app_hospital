@@ -20,7 +20,10 @@ const PERMISOS_DEFAULT_PACIENTE = [
 const PERMISOS_DEFAULT_MEDICO = [
   'dashboard.ver',
   'pacientes.ver',
+  'pacientes.crear',
+  'pacientes.editar',
   'citas.ver',
+  'citas.gestionar',
   'resultados.ver',
   'resultados.descargar',
   'historia.ver',
@@ -35,14 +38,29 @@ const PERMISOS_DEFAULT_RECEPCIONISTA = [
   'pacientes.editar',
   'citas.ver',
   'citas.crear',
+  'citas.gestionar',
   'citas.cancelar',
 ];
 
-export function calcularPermisosConsolidados(usuario: Usuario): string[] {
+/**
+ * Calcula los permisos efectivos de un usuario (rol + permisos directos).
+ *
+ * @param usuario Usuario con rolEntidad.permisos y permisosDirectos cargados.
+ * @param esSuperAdmin true si el usuario es super administrador de la plataforma
+ *   (correo reservado + tenant plataforma, ver super-admin.util.ts).
+ * @returns Códigos de permiso; '*' para el super administrador.
+ * @author calvarez
+ * @modified calvarez 2026-12-01 - El acceso total ya no se otorga por correo ni por el enum de rol
+ *   de un usuario con rol asignado (escalamiento con roles personalizados).
+ */
+export function calcularPermisosConsolidados(
+  usuario: Usuario,
+  esSuperAdmin = false,
+): string[] {
   const permisos = new Set<string>();
 
-  // Si es super admin por correo, tiene todos los permisos
-  if (usuario.correoElectronico === 'admin@codepyme.com') {
+  // Super administrador de la plataforma (determinado por el servidor, nunca por el correo solo)
+  if (esSuperAdmin) {
     permisos.add('*');
     return Array.from(permisos);
   }
@@ -65,8 +83,9 @@ export function calcularPermisosConsolidados(usuario: Usuario): string[] {
     }
   }
 
-  // Fallbacks basados en el enum legacy de rol si no tiene rol entidad o permisos cargados
-  if (permisos.size === 0) {
+  // Fallbacks del enum legacy SOLO para usuarios sin rol asignado (rol_id vacío): un rol
+  // personalizado sin permisos o desactivado no debe terminar con acceso total.
+  if (permisos.size === 0 && !usuario.rolId) {
     if (usuario.rol === RolUsuario.ADMINISTRADOR) {
       permisos.add('*');
     } else if (usuario.rol === RolUsuario.PACIENTE) {

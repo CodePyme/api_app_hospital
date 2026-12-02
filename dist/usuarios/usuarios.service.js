@@ -54,10 +54,11 @@ const usuario_entity_1 = require("../autenticacion/entities/usuario.entity");
 const rol_entity_1 = require("../roles/entities/rol.entity");
 const permiso_entity_1 = require("../permisos/entities/permiso.entity");
 const permisos_utils_1 = require("../permisos/permisos.utils");
+const super_admin_util_1 = require("../common/utils/super-admin.util");
+const RELACIONES_PERMISOS = { rolEntidad: { permisos: true }, permisosDirectos: true };
 let UsuariosService = class UsuariosService {
     request;
-    RONDAS_HASH = 10;
-    CORREO_SUPER_ADMIN = 'admin@codepyme.com';
+    RONDAS_HASH = 12;
     constructor(request) {
         this.request = request;
     }
@@ -71,22 +72,87 @@ let UsuariosService = class UsuariosService {
         return this.request.tenantConexion.getRepository(permiso_entity_1.Permiso);
     }
     get usuarioAutenticado() {
-        return this.request?.user;
+        const usuario = this.request.user;
+        return usuario;
     }
     get esSuperAdmin() {
-        return this.usuarioAutenticado?.correoElectronico === this.CORREO_SUPER_ADMIN;
+        return this.usuarioAutenticado?.esSuperAdmin === true;
+    }
+    get permisosActor() {
+        const permisos = this.usuarioAutenticado?.permisos;
+        return Array.isArray(permisos) ? permisos : [];
+    }
+    validarPermisosOtorgables(codigos) {
+        const permisosActor = this.permisosActor;
+        if (permisosActor.includes('*'))
+            return;
+        const noPermitidos = codigos.filter((codigo) => !permisosActor.includes(codigo));
+        if (noPermitidos.length > 0) {
+            throw new common_1.ForbiddenException(`No puedes otorgar permisos que no tienes: ${noPermitidos.join(', ')}`);
+        }
+    }
+    validarPuedeGestionar(objetivo) {
+        if (this.permisosActor.includes('*'))
+            return;
+        const permisosObjetivo = (0, permisos_utils_1.calcularPermisosConsolidados)(objetivo);
+        if (permisosObjetivo.includes('*')) {
+            throw new common_1.ForbiddenException('No puedes gestionar un usuario con más privilegios que tú.');
+        }
+        try {
+            this.validarPermisosOtorgables(permisosObjetivo);
+        }
+        catch {
+            throw new common_1.ForbiddenException('No puedes gestionar un usuario con más privilegios que tú.');
+        }
+    }
+    esCuentaProtegida(usuario) {
+        return !this.esSuperAdmin && (0, super_admin_util_1.esCorreoSuperAdmin)(usuario.correoElectronico);
+    }
+    mapearRolEnum(codigoRol) {
+        switch (codigoRol) {
+            case 'administrador':
+                return usuario_entity_1.RolUsuario.ADMINISTRADOR;
+            case 'medico':
+                return usuario_entity_1.RolUsuario.MEDICO;
+            case 'recepcionista':
+                return usuario_entity_1.RolUsuario.RECEPCIONISTA;
+            case 'paciente':
+                return usuario_entity_1.RolUsuario.PACIENTE;
+            default:
+                return usuario_entity_1.RolUsuario.PERSONALIZADO;
+        }
+    }
+    async obtenerRolAsignable(rolId) {
+        const rol = await this.repositorioRol.findOne({
+            where: { id: rolId },
+            relations: { permisos: true },
+        });
+        if (!rol) {
+            throw new common_1.NotFoundException('El rol especificado no existe');
+        }
+        const codigos = (rol.permisos ?? []).filter((p) => p?.activo).map((p) => p.codigo);
+        this.validarPermisosOtorgables(codigos);
+        return rol;
+    }
+    async obtenerPermisosAsignables(permisoIds) {
+        if (permisoIds.length === 0)
+            return [];
+        const permisos = await this.repositorioPermiso.findBy({ id: (0, typeorm_1.In)(permisoIds) });
+        this.validarPermisosOtorgables(permisos.map((p) => p.codigo));
+        return permisos;
     }
     async obtenerUsuarios(incluirPacientes = false) {
-        const whereCondition = {};
+        const condicion = {};
         if (!incluirPacientes) {
-            whereCondition.rol = (0, typeorm_1.Not)(usuario_entity_1.RolUsuario.PACIENTE);
+            condicion.rol = (0, typeorm_1.Not)(usuario_entity_1.RolUsuario.PACIENTE);
         }
-        if (!this.esSuperAdmin) {
-            whereCondition.correoElectronico = (0, typeorm_1.Not)(this.CORREO_SUPER_ADMIN);
+        const correosProtegidos = (0, super_admin_util_1.obtenerCorreosSuperAdmin)();
+        if (!this.esSuperAdmin && correosProtegidos.length > 0) {
+            condicion.correoElectronico = (0, typeorm_1.Not)((0, typeorm_1.In)(correosProtegidos));
         }
         const usuarios = await this.repositorioUsuario.find({
-            where: whereCondition,
-            relations: { rolEntidad: { permisos: true }, permisosDirectos: true },
+            where: condicion,
+            relations: RELACIONES_PERMISOS,
             order: { creadoEn: 'DESC' },
         });
         const usuariosMapeados = usuarios.map((u) => {
@@ -105,9 +171,9 @@ let UsuariosService = class UsuariosService {
     async obtenerPorId(id) {
         const usuario = await this.repositorioUsuario.findOne({
             where: { id },
-            relations: { rolEntidad: { permisos: true }, permisosDirectos: true },
+            relations: RELACIONES_PERMISOS,
         });
-        if (!usuario || (!this.esSuperAdmin && usuario.correoElectronico === this.CORREO_SUPER_ADMIN)) {
+        if (!usuario || this.esCuentaProtegida(usuario)) {
             throw new common_1.NotFoundException(`Usuario con ID "${id}" no encontrado`);
         }
         const { contrasena: _, ...resto } = usuario;
@@ -122,38 +188,24 @@ let UsuariosService = class UsuariosService {
     }
     async crear(crearUsuarioDto) {
         const correoLimpio = crearUsuarioDto.correoElectronico.trim().toLowerCase();
+        if ((0, super_admin_util_1.esCorreoSuperAdmin)(correoLimpio) && !this.esSuperAdmin) {
+            throw new common_1.ForbiddenException('El correo indicado está reservado.');
+        }
         const existe = await this.repositorioUsuario.findOne({
             where: { correoElectronico: correoLimpio },
         });
         if (existe) {
             throw new common_1.ConflictException(`Ya existe un usuario con el correo "${correoLimpio}"`);
         }
-        const rol = await this.repositorioRol.findOne({
-            where: { id: crearUsuarioDto.rolId },
-        });
-        if (!rol) {
-            throw new common_1.NotFoundException('El rol especificado no existe');
-        }
-        let permisosDirectos = [];
-        if (crearUsuarioDto.permisoIds && crearUsuarioDto.permisoIds.length > 0) {
-            permisosDirectos = await this.repositorioPermiso.findBy({
-                id: (0, typeorm_1.In)(crearUsuarioDto.permisoIds),
-            });
-        }
+        const rol = await this.obtenerRolAsignable(crearUsuarioDto.rolId);
+        const permisosDirectos = await this.obtenerPermisosAsignables(crearUsuarioDto.permisoIds ?? []);
         const contrasenaHasheada = await bcrypt.hash(crearUsuarioDto.contrasena, this.RONDAS_HASH);
-        let rolEnum = usuario_entity_1.RolUsuario.ADMINISTRADOR;
-        if (rol.codigo === 'medico')
-            rolEnum = usuario_entity_1.RolUsuario.MEDICO;
-        else if (rol.codigo === 'recepcionista')
-            rolEnum = usuario_entity_1.RolUsuario.RECEPCIONISTA;
-        else if (rol.codigo === 'paciente')
-            rolEnum = usuario_entity_1.RolUsuario.PACIENTE;
         const nuevoUsuario = this.repositorioUsuario.create({
             nombres: crearUsuarioDto.nombres.trim(),
             apellidos: crearUsuarioDto.apellidos.trim(),
             correoElectronico: correoLimpio,
             contrasena: contrasenaHasheada,
-            rol: rolEnum,
+            rol: this.mapearRolEnum(rol.codigo),
             rolId: rol.id,
             rolEntidad: rol,
             permisosDirectos,
@@ -173,16 +225,27 @@ let UsuariosService = class UsuariosService {
     async actualizar(id, actualizarUsuarioDto) {
         const usuario = await this.repositorioUsuario.findOne({
             where: { id },
-            relations: { rolEntidad: true, permisosDirectos: true },
+            relations: RELACIONES_PERMISOS,
         });
-        if (!usuario || (!this.esSuperAdmin && usuario.correoElectronico === this.CORREO_SUPER_ADMIN)) {
+        if (!usuario || this.esCuentaProtegida(usuario)) {
             throw new common_1.NotFoundException(`Usuario con ID "${id}" no encontrado`);
+        }
+        this.validarPuedeGestionar(usuario);
+        const esElMismo = usuario.id === this.usuarioAutenticado?.id;
+        if (esElMismo &&
+            (actualizarUsuarioDto.rolId !== undefined ||
+                actualizarUsuarioDto.permisoIds !== undefined ||
+                actualizarUsuarioDto.activo === false)) {
+            throw new common_1.ForbiddenException('No puedes modificar tu propio rol, permisos ni estado.');
         }
         if (actualizarUsuarioDto.correoElectronico) {
             const correoLimpio = actualizarUsuarioDto.correoElectronico.trim().toLowerCase();
             if (correoLimpio !== usuario.correoElectronico) {
-                if (usuario.correoElectronico === this.CORREO_SUPER_ADMIN) {
+                if ((0, super_admin_util_1.esCorreoSuperAdmin)(usuario.correoElectronico)) {
                     throw new common_1.BadRequestException('No se puede modificar el correo del super administrador');
+                }
+                if ((0, super_admin_util_1.esCorreoSuperAdmin)(correoLimpio) && !this.esSuperAdmin) {
+                    throw new common_1.ForbiddenException('El correo indicado está reservado.');
                 }
                 const existeOtro = await this.repositorioUsuario.findOne({
                     where: { correoElectronico: correoLimpio, id: (0, typeorm_1.Not)(id) },
@@ -197,42 +260,23 @@ let UsuariosService = class UsuariosService {
             usuario.nombres = actualizarUsuarioDto.nombres.trim();
         if (actualizarUsuarioDto.apellidos !== undefined)
             usuario.apellidos = actualizarUsuarioDto.apellidos.trim();
-        if (actualizarUsuarioDto.contrasena && actualizarUsuarioDto.contrasena.trim().length >= 6) {
+        if (actualizarUsuarioDto.contrasena && actualizarUsuarioDto.contrasena.trim().length >= 10) {
             usuario.contrasena = await bcrypt.hash(actualizarUsuarioDto.contrasena.trim(), this.RONDAS_HASH);
         }
         if (actualizarUsuarioDto.activo !== undefined) {
-            if (usuario.correoElectronico === this.CORREO_SUPER_ADMIN && !actualizarUsuarioDto.activo) {
+            if ((0, super_admin_util_1.esCorreoSuperAdmin)(usuario.correoElectronico) && !actualizarUsuarioDto.activo) {
                 throw new common_1.BadRequestException('No se puede desactivar al super administrador');
             }
             usuario.activo = actualizarUsuarioDto.activo;
         }
         if (actualizarUsuarioDto.rolId !== undefined) {
-            const rol = await this.repositorioRol.findOne({
-                where: { id: actualizarUsuarioDto.rolId },
-            });
-            if (!rol) {
-                throw new common_1.NotFoundException('El rol especificado no existe');
-            }
+            const rol = await this.obtenerRolAsignable(actualizarUsuarioDto.rolId);
             usuario.rolId = rol.id;
             usuario.rolEntidad = rol;
-            if (rol.codigo === 'medico')
-                usuario.rol = usuario_entity_1.RolUsuario.MEDICO;
-            else if (rol.codigo === 'recepcionista')
-                usuario.rol = usuario_entity_1.RolUsuario.RECEPCIONISTA;
-            else if (rol.codigo === 'paciente')
-                usuario.rol = usuario_entity_1.RolUsuario.PACIENTE;
-            else
-                usuario.rol = usuario_entity_1.RolUsuario.ADMINISTRADOR;
+            usuario.rol = this.mapearRolEnum(rol.codigo);
         }
         if (actualizarUsuarioDto.permisoIds !== undefined) {
-            if (actualizarUsuarioDto.permisoIds.length > 0) {
-                usuario.permisosDirectos = await this.repositorioPermiso.findBy({
-                    id: (0, typeorm_1.In)(actualizarUsuarioDto.permisoIds),
-                });
-            }
-            else {
-                usuario.permisosDirectos = [];
-            }
+            usuario.permisosDirectos = await this.obtenerPermisosAsignables(actualizarUsuarioDto.permisoIds);
         }
         const guardado = await this.repositorioUsuario.save(usuario);
         const { contrasena: _, ...resto } = guardado;
@@ -246,10 +290,14 @@ let UsuariosService = class UsuariosService {
         };
     }
     async cambiarContrasena(id, dto) {
-        const usuario = await this.repositorioUsuario.findOne({ where: { id } });
-        if (!usuario || (!this.esSuperAdmin && usuario.correoElectronico === this.CORREO_SUPER_ADMIN)) {
+        const usuario = await this.repositorioUsuario.findOne({
+            where: { id },
+            relations: RELACIONES_PERMISOS,
+        });
+        if (!usuario || this.esCuentaProtegida(usuario)) {
             throw new common_1.NotFoundException(`Usuario con ID "${id}" no encontrado`);
         }
+        this.validarPuedeGestionar(usuario);
         usuario.contrasena = await bcrypt.hash(dto.nuevaContrasena.trim(), this.RONDAS_HASH);
         await this.repositorioUsuario.save(usuario);
         return {
@@ -259,13 +307,20 @@ let UsuariosService = class UsuariosService {
         };
     }
     async eliminar(id) {
-        const usuario = await this.repositorioUsuario.findOne({ where: { id } });
-        if (!usuario || (!this.esSuperAdmin && usuario.correoElectronico === this.CORREO_SUPER_ADMIN)) {
+        const usuario = await this.repositorioUsuario.findOne({
+            where: { id },
+            relations: RELACIONES_PERMISOS,
+        });
+        if (!usuario || this.esCuentaProtegida(usuario)) {
             throw new common_1.NotFoundException(`Usuario con ID "${id}" no encontrado`);
         }
-        if (usuario.correoElectronico === this.CORREO_SUPER_ADMIN) {
+        if ((0, super_admin_util_1.esCorreoSuperAdmin)(usuario.correoElectronico)) {
             throw new common_1.BadRequestException('No se puede eliminar al super administrador de la plataforma');
         }
+        if (usuario.id === this.usuarioAutenticado?.id) {
+            throw new common_1.ForbiddenException('No puedes eliminar tu propia cuenta.');
+        }
+        this.validarPuedeGestionar(usuario);
         await this.repositorioUsuario.remove(usuario);
         return {
             exito: true,

@@ -72,7 +72,7 @@ let CitasService = CitasService_1 = class CitasService {
                 datos: [],
             };
         }
-        this.logger.log(`📅 Consultando citas para paciente doc: ${numeroDocumento} (${tipoDocumento})`);
+        this.logger.log(`📅 Consultando citas del usuario ${usuario?.id}`);
         const resultadoSap = await this.integracionCitasService.consultarAgendaPaciente({
             tipoDocumento: tipoDocumento || 'CC',
             numeroDocumento,
@@ -102,7 +102,20 @@ let CitasService = CitasService_1 = class CitasService {
                 pacienteId = paciente.id;
             }
         }
-        this.logger.log(`🚫 Cancelando cita SAP ${dto.idCita} para paciente: ${numeroDocumento}`);
+        if (!numeroDocumento) {
+            throw new common_1.ForbiddenException('No se encontró la identificación del paciente asociado a esta cuenta.');
+        }
+        const agendaPaciente = await this.integracionCitasService.consultarAgendaPaciente({
+            tipoDocumento: tipoDocumento || 'CC',
+            numeroDocumento,
+        });
+        const idCitaSolicitada = String(dto.idCita).trim();
+        const esCitaPropia = (agendaPaciente.citas ?? []).some((cita) => String(cita.idCita).trim() === idCitaSolicitada);
+        if (!esCitaPropia) {
+            this.logger.warn(`🚫 Intento de cancelar una cita ajena (${idCitaSolicitada}) por el usuario ${usuario?.id}`);
+            throw new common_1.ForbiddenException('La cita no pertenece al paciente autenticado.');
+        }
+        this.logger.log(`🚫 Cancelando cita SAP ${idCitaSolicitada} del usuario ${usuario?.id}`);
         const resSap = await this.integracionCitasService.cancelarCitaSAP({
             idCita: dto.idCita,
             idMotivo: dto.idMotivo,

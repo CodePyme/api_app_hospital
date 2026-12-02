@@ -76,19 +76,16 @@ let CorreoService = CorreoService_1 = class CorreoService {
                     user,
                     pass,
                 },
-                tls: {
-                    rejectUnauthorized: false,
-                },
             });
             this.logger.log(`Servicio de correo configurado exitosamente con: ${host}:${port}`);
         }
         else {
-            this.logger.warn('Servicio de correo iniciado en modo desarrollo (sin credenciales SMTP). Los códigos OTP se imprimirán en consola.');
+            this.logger.warn('Servicio de correo iniciado en modo simulado (sin credenciales SMTP). Los códigos OTP solo se imprimen en consola si ENTORNO es de desarrollo.');
         }
     }
     async enviarCodigoOtp(parametros) {
         const { destinatario, nombrePaciente, codigoOtp, minutosValidez = 10, nombreEntidad = 'Portal Paciente', logoUrl = '', colorPrimario = '#075c39', colorSecundario = '#9cc516', } = parametros;
-        const asunto = `${codigoOtp} es tu clave dinámica de acceso - ${nombreEntidad}`;
+        const asunto = `Tu clave dinámica de acceso - ${nombreEntidad}`;
         const cuerpoHtml = this.generarPlantillaOtp({
             nombrePaciente,
             codigoOtp,
@@ -107,9 +104,15 @@ let CorreoService = CorreoService_1 = class CorreoService {
             : `"${nombreEntidad}" <notificaciones@portalpaciente.com>`;
         const correoOverride = this.configService.get('MAIL_OVERRIDE_DESTINATARIO');
         const destinatarioFinal = correoOverride || destinatario;
-        this.logger.log(`🔑 [OTP GENERADO] Para: ${destinatarioFinal} (Original: ${destinatario}) | Paciente: ${nombrePaciente} | Código: ${codigoOtp} | Tenant: ${nombreEntidad}`);
+        this.logger.log(`🔑 OTP generado para ${this.enmascararCorreo(destinatarioFinal)} (tenant: ${nombreEntidad})`);
         if (!this.transporter) {
-            this.logger.log(`✉️ [MODO SIMULADO] Correo simulado exitosamente a ${destinatarioFinal} con código OTP: ${codigoOtp}`);
+            const entorno = (this.configService.get('ENTORNO') || '').toLowerCase();
+            if (['development', 'desarrollo', 'local'].includes(entorno)) {
+                this.logger.log(`✉️ [MODO SIMULADO - DESARROLLO] Código OTP: ${codigoOtp}`);
+            }
+            else {
+                this.logger.warn('✉️ [MODO SIMULADO] SMTP sin configurar: el correo OTP no se envió.');
+            }
             return true;
         }
         try {
@@ -119,15 +122,43 @@ let CorreoService = CorreoService_1 = class CorreoService {
                 subject: asunto,
                 html: cuerpoHtml,
             });
-            this.logger.log(`✅ Correo de autenticación OTP enviado exitosamente a ${destinatarioFinal}`);
+            this.logger.log(`✅ Correo OTP enviado a ${this.enmascararCorreo(destinatarioFinal)}`);
             return true;
         }
         catch (error) {
-            this.logger.error(`❌ Error al enviar correo OTP a ${destinatarioFinal}: ${error.message}`, error.stack);
+            this.logger.error(`❌ Error al enviar correo OTP a ${this.enmascararCorreo(destinatarioFinal)}: ${error.message}`, error.stack);
             return false;
         }
     }
-    generarPlantillaOtp(datos) {
+    enmascararCorreo(correo) {
+        const [usuario, dominio] = String(correo || '').split('@');
+        if (!dominio)
+            return '***';
+        return `${usuario.slice(0, 2)}***@${dominio}`;
+    }
+    escaparHtml(valor) {
+        return String(valor ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#39;');
+    }
+    generarPlantillaOtp(datosOriginales) {
+        const colorValido = (color, porDefecto) => /^#[0-9a-fA-F]{3,8}$/.test(color || '') ? color : porDefecto;
+        const logoValido = /^https:\/\/[^\s"'<>]+$/.test(datosOriginales.logoUrl || '')
+            ? this.escaparHtml(datosOriginales.logoUrl)
+            : '';
+        const datos = {
+            ...datosOriginales,
+            nombrePaciente: this.escaparHtml(datosOriginales.nombrePaciente),
+            nombreEntidad: this.escaparHtml(datosOriginales.nombreEntidad),
+            codigoOtp: String(datosOriginales.codigoOtp).replace(/[^0-9]/g, ''),
+            minutosValidez: Number(datosOriginales.minutosValidez) || 10,
+            logoUrl: logoValido,
+            colorPrimario: colorValido(datosOriginales.colorPrimario, '#075c39'),
+            colorSecundario: colorValido(datosOriginales.colorSecundario, '#9cc516'),
+        };
         const digitos = datos.codigoOtp.split('');
         const digitosHtml = digitos
             .map((d) => `
@@ -184,7 +215,7 @@ let CorreoService = CorreoService_1 = class CorreoService {
               </h1>
               
               <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.6; color: #475569;">
-                Hola <strong>${datos.nombrePaciente || 'Estimado(a) Paciente'}</strong>, utiliza la siguiente clave de seguridad de 4 dígitos para ingresar a tu cuenta:
+                Hola <strong>${datos.nombrePaciente || 'Estimado(a) Paciente'}</strong>, utiliza la siguiente clave de seguridad de ${datos.codigoOtp.length} dígitos para ingresar a tu cuenta:
               </p>
 
               <!-- Caja de Código OTP de 4 Dígitos -->

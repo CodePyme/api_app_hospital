@@ -11,6 +11,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var TenantMiddleware_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TenantMiddleware = void 0;
+const entorno_util_1 = require("../common/utils/entorno.util");
 const common_1 = require("@nestjs/common");
 const tenant_service_1 = require("./tenant.service");
 const tenant_connection_manager_1 = require("./tenant-connection.manager");
@@ -30,10 +31,13 @@ let TenantMiddleware = TenantMiddleware_1 = class TenantMiddleware {
         if (!dominio) {
             throw new common_1.NotFoundException('No se pudo determinar el tenant: dominio no proporcionado');
         }
+        if ((0, entorno_util_1.esDominioLocal)(dominio) && !(0, entorno_util_1.esEntornoDesarrollo)()) {
+            throw new common_1.NotFoundException('Tenant no encontrado');
+        }
         this.logger.debug(`🏢 Resolviendo tenant para dominio: ${dominio}`);
         const tenant = await this.tenantService.buscarPorDominio(dominio);
         if (!tenant) {
-            throw new common_1.NotFoundException(`Tenant no encontrado para el dominio: ${dominio}`);
+            throw new common_1.NotFoundException('Tenant no encontrado');
         }
         if (!tenant.activo) {
             throw new common_1.NotFoundException(`El tenant para el dominio ${dominio} está inactivo`);

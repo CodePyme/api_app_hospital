@@ -3,6 +3,7 @@ import { Strategy } from 'passport-jwt';
 import { Request } from 'express';
 interface CargaJwt {
     sub: string;
+    tenant?: string;
     correoElectronico: string;
     rol: string;
     nombres?: string;

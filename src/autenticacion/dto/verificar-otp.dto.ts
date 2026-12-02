@@ -11,7 +11,7 @@ export class VerificarOtpDto {
 
   @IsNotEmpty({ message: 'El código OTP es requerido' })
   @IsString({ message: 'El código OTP debe ser numérico' })
-  @Length(4, 4, { message: 'El código debe tener exactamente 4 dígitos' })
-  @Matches(/^[0-9]{4}$/, { message: 'El código debe contener solo números' })
+  @Length(6, 6, { message: 'El código debe tener exactamente 6 dígitos' })
+  @Matches(/^[0-9]{6}$/, { message: 'El código debe contener solo números' })
   codigoOtp: string;
 }

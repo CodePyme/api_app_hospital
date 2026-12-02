@@ -13,10 +13,8 @@ exports.PermisosGuard = void 0;
 const common_1 = require("@nestjs/common");
 const core_1 = require("@nestjs/core");
 const permisos_decorator_1 = require("../decorators/permisos.decorator");
-const usuario_entity_1 = require("../../autenticacion/entities/usuario.entity");
 let PermisosGuard = class PermisosGuard {
     reflector;
-    CORREO_SUPER_ADMIN = 'admin@codepyme.com';
     constructor(reflector) {
         this.reflector = reflector;
     }
@@ -32,18 +30,12 @@ let PermisosGuard = class PermisosGuard {
         if (!user) {
             throw new common_1.ForbiddenException('No tienes permisos para acceder a este recurso.');
         }
-        if (user.correoElectronico === this.CORREO_SUPER_ADMIN) {
-            return true;
-        }
         const permisosUsuario = Array.isArray(user.permisos) ? user.permisos : [];
         if (permisosUsuario.includes('*')) {
             return true;
         }
         const tienePermiso = permisosRequeridos.some((p) => permisosUsuario.includes(p));
         if (!tienePermiso) {
-            if (user.rol === usuario_entity_1.RolUsuario.ADMINISTRADOR) {
-                return true;
-            }
             throw new common_1.ForbiddenException(`Permiso denegado. Se requiere alguno de los siguientes permisos: ${permisosRequeridos.join(', ')}`);
         }
         return true;
