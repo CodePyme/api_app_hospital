@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { REQUEST } from '@nestjs/core';
 import type { Request } from 'express';
-import type { FindOptionsWhere } from 'typeorm';
 import { Paciente } from '../pacientes/entities/paciente.entity';
 import {
   IntegracionXeroService,
@@ -37,7 +36,7 @@ export class ImagenesDiagnosticasService {
 
   /**
    * Obtiene el tipo y número de documento del paciente en sesión. Si el token no los
-   * trae, los busca en la base de datos del tenant.
+   * trae, los busca en la BD del tenant solo por el pacienteId firmado en el JWT.
    *
    * @param usuario Usuario autenticado (req.user).
    * @returns Tipo y número de documento del paciente.
@@ -49,17 +48,17 @@ export class ImagenesDiagnosticasService {
     let tipoDocumento = usuario?.tipoDocumento;
     let numeroDocumento = usuario?.numeroDocumento;
 
-    if (!numeroDocumento && this.request?.tenantConexion) {
+    // Solo por pacienteId firmado en el JWT: nunca por correo (un usuario registrado con el
+    // correo de un paciente podría obtener sus imágenes).
+    if (
+      !numeroDocumento &&
+      usuario?.pacienteId &&
+      this.request?.tenantConexion
+    ) {
       try {
-        const repositorioPaciente =
-          this.request.tenantConexion.getRepository(Paciente);
-        const condiciones: FindOptionsWhere<Paciente>[] = [];
-        if (usuario?.pacienteId) condiciones.push({ id: usuario.pacienteId });
-        if (usuario?.correoElectronico)
-          condiciones.push({ correoElectronico: usuario.correoElectronico });
-        const paciente = condiciones.length
-          ? await repositorioPaciente.findOne({ where: condiciones })
-          : null;
+        const paciente = await this.request.tenantConexion
+          .getRepository(Paciente)
+          .findOne({ where: { id: usuario.pacienteId } });
         if (paciente) {
           tipoDocumento = paciente.tipoDocumento;
           numeroDocumento = paciente.numeroDocumento;
