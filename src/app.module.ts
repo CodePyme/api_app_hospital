@@ -19,10 +19,17 @@ import { ImagenesDiagnosticasModule } from './imagenes-diagnosticas/imagenes-dia
 @Module({
   imports: [
     // Límite de peticiones global (Anti-DDoS y Fuerza Bruta)
-    ThrottlerModule.forRoot([{
-      ttl: 60000, // 1 minuto
-      limit: 100, // máximo 100 peticiones por IP por minuto
-    }]),
+    ThrottlerModule.forRoot({
+      throttlers: [
+        {
+          ttl: 60000, // 1 minuto
+          limit: 100, // máximo 100 peticiones por IP por minuto
+        },
+      ],
+      // Mensaje claro para el usuario en vez de "ThrottlerException: Too Many Requests"
+      errorMessage:
+        'Has realizado demasiados intentos en poco tiempo. Espera un minuto y vuelve a intentarlo.',
+    }),
 
     // Configuración de variables de entorno (disponible globalmente).
     // Busca el .env en la carpeta de trabajo, y opcionalmente en una ruta extra
