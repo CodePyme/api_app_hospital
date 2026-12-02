@@ -33,6 +33,12 @@ export const CATALOGO_PERMISOS: DefinicionPermiso[] = [
     descripcion: 'Permite modificar los datos demográficos del paciente',
     modulo: 'pacientes',
   },
+  {
+    codigo: 'pacientes.eliminar',
+    nombre: 'Eliminar Pacientes',
+    descripcion: 'Permite eliminar registros de pacientes',
+    modulo: 'pacientes',
+  },
 
   // Citas Médicas
   {
@@ -51,6 +57,19 @@ export const CATALOGO_PERMISOS: DefinicionPermiso[] = [
     codigo: 'citas.cancelar',
     nombre: 'Cancelar Citas',
     descripcion: 'Permite cancelar citas médicas existentes con motivo',
+    modulo: 'citas',
+  },
+  {
+    codigo: 'citas.gestionar',
+    nombre: 'Gestionar Citas de Pacientes',
+    descripcion:
+      'Permite al personal crear, consultar, modificar y cancelar citas de cualquier paciente',
+    modulo: 'citas',
+  },
+  {
+    codigo: 'citas.eliminar',
+    nombre: 'Eliminar Citas',
+    descripcion: 'Permite eliminar registros de citas',
     modulo: 'citas',
   },
 

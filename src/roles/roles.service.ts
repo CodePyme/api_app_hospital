@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -18,6 +19,26 @@ import { RespuestaApi } from '../common/interfaces/respuesta-api.interface';
 @Injectable({ scope: Scope.REQUEST })
 export class RolesService {
   constructor(@Inject(REQUEST) private readonly request: Request) {}
+
+  /**
+   * Impide crear o editar roles con permisos que el usuario autenticado no tiene, o modificar
+   * el propio rol (escalamiento de privilegios).
+   *
+   * @param codigos Códigos de permiso involucrados.
+   * @author calvarez
+   */
+  private validarPermisosOtorgables(codigos: string[]): void {
+    const permisosActor = (this.request.user as { permisos?: string[] } | undefined)?.permisos;
+    const permisos = Array.isArray(permisosActor) ? permisosActor : [];
+    if (permisos.includes('*')) return;
+
+    const noPermitidos = codigos.filter((codigo) => !permisos.includes(codigo));
+    if (noPermitidos.length > 0) {
+      throw new ForbiddenException(
+        `No puedes otorgar permisos que no tienes: ${noPermitidos.join(', ')}`,
+      );
+    }
+  }
 
   private get repositorioRol() {
     return this.request.tenantConexion!.getRepository(Rol);
@@ -88,6 +109,7 @@ export class RolesService {
         id: In(crearRolDto.permisoIds),
       });
     }
+    this.validarPermisosOtorgables(permisos.map((p) => p.codigo));
 
     const nuevoRol = this.repositorioRol.create({
       codigo: codigoLimpio,
@@ -115,6 +137,13 @@ export class RolesService {
 
     if (!rol) {
       throw new NotFoundException(`Rol con ID "${id}" no encontrado`);
+    }
+
+    // No se puede editar un rol con más privilegios que los propios, ni el rol propio
+    this.validarPermisosOtorgables((rol.permisos ?? []).map((p) => p.codigo));
+    const rolIdActor = (this.request.user as { rolId?: string } | undefined)?.rolId;
+    if (rolIdActor && rolIdActor === rol.id && actualizarRolDto.permisoIds !== undefined) {
+      throw new ForbiddenException('No puedes modificar los permisos de tu propio rol.');
     }
 
     if (actualizarRolDto.codigo) {
@@ -147,6 +176,7 @@ export class RolesService {
         rol.permisos = await this.repositorioPermiso.findBy({
           id: In(actualizarRolDto.permisoIds),
         });
+        this.validarPermisosOtorgables(rol.permisos.map((p) => p.codigo));
       } else {
         rol.permisos = [];
       }

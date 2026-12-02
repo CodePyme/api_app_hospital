@@ -1,6 +1,9 @@
 import { Body, Controller, Get, Patch, Req, UseGuards } from '@nestjs/common';
 import { TenantService } from './tenant.service';
 import { GuardJwtAutenticacion } from '../common/guards/jwt-autenticacion.guard';
+import { PermisosGuard } from '../common/guards/permisos.guard';
+import { RequierePermisos } from '../common/decorators/permisos.decorator';
+import { ActualizarConfiguracionDto } from './dto/actualizar-configuracion.dto';
 
 @Controller('configuracion')
 export class ConfiguracionController {
@@ -30,27 +33,25 @@ export class ConfiguracionController {
 
   /**
    * Actualizar la configuración del tenant actual.
-   * Protegido: Solo para el administrador de la clínica.
    * PATCH /api/v1/configuracion
+   *
+   * @param req Petición con el tenant resuelto.
+   * @param dto Datos de personalización validados.
+   * @returns Configuración actualizada.
+   * @author Cristian
+   * @modified calvarez 2026-12-01 - Permiso configuracion.editar (antes se comparaba el enum de rol a
+   *   mano y respondía 200) y DTO validado (el logo se incrusta en los correos OTP).
    */
   @Patch()
-  @UseGuards(GuardJwtAutenticacion)
+  @UseGuards(GuardJwtAutenticacion, PermisosGuard)
+  @RequierePermisos('configuracion.editar')
   async actualizarConfiguracion(
     @Req() req: any,
-    @Body() body: { nombreEntidad?: string; logoUrl?: string; colorPrimario?: string; colorSecundario?: string },
+    @Body() dto: ActualizarConfiguracionDto,
   ) {
-    // Validar que sea admin del tenant (el GuardiaJwt ya verificó el token, validemos rol)
-    const usuario = req.user;
-    if (usuario.rol !== 'administrador') {
-      return {
-        exito: false,
-        mensaje: 'Acceso denegado. Se requiere rol de administrador.',
-      };
-    }
-
     const tenant = req.tenant;
     
-    const configuracionActualizada = await this.tenantService.actualizarBranding(tenant.id, body);
+    const configuracionActualizada = await this.tenantService.actualizarBranding(tenant.id, dto);
 
     return {
       exito: true,
