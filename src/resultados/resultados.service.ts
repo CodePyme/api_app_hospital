@@ -3,6 +3,7 @@ import {
   Logger,
   BadRequestException,
   ForbiddenException,
+  NotFoundException,
   Inject,
   Scope,
 } from '@nestjs/common';
@@ -179,7 +180,7 @@ export class ResultadosService {
         `❌ Excepción al autenticar en Labcore: ${err.message}`,
       );
       throw new BadRequestException(
-        `No fue posible conectar con el servicio de laboratorio: ${err.message}`,
+        'No fue posible conectar con el servicio de laboratorio.',
       );
     }
   }
@@ -210,15 +211,17 @@ export class ResultadosService {
       usuario?.numeroDocumento || usuario?.documentoIdentidad;
 
     // Si el usuario en sesión no trae el número de documento, buscarlo en la BD del tenant
-    if (!numeroDocumento && this.request?.tenantConexion) {
+    // Solo por el pacienteId firmado en el JWT: nunca por correo.
+    if (
+      !numeroDocumento &&
+      usuario?.pacienteId &&
+      this.request?.tenantConexion
+    ) {
       try {
         const repoPaciente =
           this.request.tenantConexion.getRepository(Paciente);
         const pacienteBd = await repoPaciente.findOne({
-          where: [
-            { correoElectronico: usuario?.correoElectronico },
-            { id: usuario?.pacienteId },
-          ],
+          where: { id: usuario.pacienteId },
         });
         if (pacienteBd) {
           tipoDocumento = pacienteBd.tipoDocumento;
@@ -242,8 +245,9 @@ export class ResultadosService {
     const url = `${this.baseApiUrl}/OrderInformation`;
 
     const bodyPeticion = {
-      Page: query?.pagina ? parseInt(query.pagina, 10) : 1,
-      Limit: query?.limite ? parseInt(query.limite, 10) : 50,
+      Page: Math.max(1, parseInt(query?.pagina, 10) || 1),
+      // Límite acotado (evita consultas masivas a Labcore)
+      Limit: Math.min(500, Math.max(1, parseInt(query?.limite, 10) || 50)),
       ClientCode: query?.clientCode || '',
       Filters: [
         {
@@ -260,7 +264,7 @@ export class ResultadosService {
     };
 
     this.logger.log(
-      `🔍 Consultando órdenes de laboratorio en ${url} para ${tipoDocFormateado} ${numDocFormateado}`,
+      `🔍 Consultando órdenes de laboratorio del usuario ${usuario?.id}`,
     );
 
     try {
@@ -289,9 +293,24 @@ export class ResultadosService {
             ResultadosService.esConfidencial(est.StudyName) ||
             ResultadosService.esConfidencial(est.Code),
         );
+        if (esConfidencial) {
+          // Confidencial (VIH, TB, hepatitis, sífilis…): se entrega presencialmente. No se
+          // envían PDF ni resultados al navegador, tampoco en el listado.
+          return {
+            ...ord,
+            ResultPdf: null,
+            Studies: estudios.map((est: any) => ({
+              ...est,
+              Analytes: [],
+              EsConfidencial: true,
+            })),
+            EsConfidencial: true,
+            MensajeConfidencial: ResultadosService.MENSAJE_CONFIDENCIAL,
+          };
+        }
         return {
           ...ord,
-          EsConfidencial: esConfidencial,
+          EsConfidencial: false,
         };
       });
 
@@ -308,7 +327,7 @@ export class ResultadosService {
         `❌ Excepción al obtener órdenes de laboratorio: ${err.message}`,
       );
       throw new BadRequestException(
-        `Error al conectar con Labcore: ${err.message}`,
+        'No fue posible consultar los resultados en este momento.',
       );
     }
   }
@@ -329,7 +348,15 @@ export class ResultadosService {
       );
     }
 
-    if (usuario?.rol === 'paciente') {
+    // Solo el personal con permiso explícito consulta órdenes de cualquier paciente; el resto
+    // (pacientes y roles personalizados) solo las propias.
+    const permisosUsuario: string[] = Array.isArray(usuario?.permisos)
+      ? usuario.permisos
+      : [];
+    const consultaCualquierPaciente =
+      permisosUsuario.includes('*') ||
+      permisosUsuario.includes('resultados.consultar_pacientes');
+    if (!consultaCualquierPaciente) {
       const esPropia = await this.ordenPerteneceAlPaciente(
         internalNumber,
         usuario,
@@ -339,6 +366,10 @@ export class ResultadosService {
           'La orden solicitada no pertenece al paciente autenticado.',
         );
       }
+    } else {
+      this.logger.log(
+        `🩺 [AUDITORÍA] Usuario ${usuario?.id} consultó la orden ${internalNumber}`,
+      );
     }
 
     const headers = await this.obtenerHeadersPeticion();
@@ -466,132 +497,139 @@ export class ResultadosService {
         `❌ Excepción al obtener detalle de la orden: ${err.message}`,
       );
       throw new BadRequestException(
-        `Error al consultar el detalle en Labcore: ${err.message}`,
+        'No fue posible consultar el detalle del resultado en este momento.',
       );
     }
   }
 
   /**
-   * Proxy para descargar o visualizar el reporte PDF de Labcore (soporta tanto Base64 como URL)
+   * Entrega el PDF del resultado de una orden. El cliente solo envía el número de orden: el
+   * PDF (base64 o URL de Labcore) se obtiene en el servidor con la validación de propiedad y
+   * confidencialidad de obtenerDetalleOrden. Antes se hacía proxy de cualquier URL enviada por
+   * el cliente con las credenciales de la integración.
+   *
+   * @param internalNumber Número interno de la orden.
+   * @param usuario Usuario autenticado.
+   * @param res Respuesta HTTP donde se escribe el PDF.
+   * @returns void
+   * @author calvarez
    */
-  async proxyPdf(pdfUrlKey: string, res: Response) {
-    if (!pdfUrlKey) {
-      throw new BadRequestException('La ruta del documento PDF no es válida.');
+  async descargarPdfOrden(internalNumber: string, usuario: any, res: Response) {
+    const respuestaDetalle = await this.obtenerDetalleOrden(
+      internalNumber,
+      '',
+      usuario,
+    );
+    const detalle: any = respuestaDetalle?.datos;
+
+    if (detalle?.EsConfidencial) {
+      throw new ForbiddenException(ResultadosService.MENSAJE_CONFIDENCIAL);
+    }
+    const pdf: string | null = detalle?.ResultPdf || null;
+    if (!pdf) {
+      throw new NotFoundException(
+        'El PDF de este resultado aún no está disponible.',
+      );
     }
 
-    if (ResultadosService.esConfidencial(pdfUrlKey)) {
-      throw new BadRequestException(ResultadosService.MENSAJE_CONFIDENCIAL);
-    }
-
-    // 1. Si pdfUrlKey ya es un string Base64 del PDF (comienza con JVBERi o data:application/pdf)
+    let contenido: Buffer;
     if (
-      pdfUrlKey.startsWith('data:application/pdf') ||
-      pdfUrlKey.startsWith('JVBERi') ||
-      (!pdfUrlKey.includes('/') && pdfUrlKey.length > 100)
+      pdf.startsWith('data:application/pdf') ||
+      pdf.startsWith('JVBERi') ||
+      (!pdf.includes('/') && pdf.length > 100)
     ) {
-      this.logger.log(
-        '📄 Sirviendo PDF desde cadena Base64 directa de Labcore',
+      contenido = Buffer.from(
+        pdf.replace(/^data:application\/pdf;base64,/, ''),
+        'base64',
       );
-      const base64Clean = pdfUrlKey.replace(
-        /^data:application\/pdf;base64,/,
-        '',
-      );
-      const buffer = Buffer.from(base64Clean, 'base64');
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader(
-        'Content-Disposition',
-        'inline; filename="Resultado_Laboratorio.pdf"',
-      );
-      return res.send(buffer);
+    } else {
+      contenido = await this.descargarPdfDesdeLabcore(pdf);
     }
 
-    const urlCompleta = pdfUrlKey.startsWith('http')
-      ? pdfUrlKey
-      : `${this.baseApiUrl}${pdfUrlKey.startsWith('/') ? '' : '/'}${pdfUrlKey}`;
+    // Verificar que realmente sea un PDF antes de entregarlo
+    if (contenido.subarray(0, 4).toString('latin1') !== '%PDF') {
+      this.logger.error(
+        `❌ El documento de la orden ${internalNumber} no es un PDF válido`,
+      );
+      throw new BadRequestException(
+        'No fue posible obtener el PDF del resultado.',
+      );
+    }
 
-    // Evitar SSRF: solo se permite hacer proxy hacia el mismo origen configurado
-    // para la integración de Labcore. Nunca se debe hacer fetch (ni menos adjuntar
-    // credenciales de la integración) a un host arbitrario provisto por el cliente.
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      'inline; filename="Resultado_Laboratorio.pdf"',
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(contenido);
+  }
+
+  /**
+   * Descarga un PDF desde Labcore. La ruta proviene de la respuesta de Labcore (nunca del
+   * cliente) y debe pertenecer al mismo origen configurado.
+   *
+   * @param rutaPdf URL o ruta relativa del PDF entregada por Labcore.
+   * @returns Contenido binario del PDF.
+   * @author calvarez
+   */
+  private async descargarPdfDesdeLabcore(rutaPdf: string): Promise<Buffer> {
+    const urlCompleta = rutaPdf.startsWith('http')
+      ? rutaPdf
+      : `${this.baseApiUrl}${rutaPdf.startsWith('/') ? '' : '/'}${rutaPdf}`;
+
     let origenSolicitado: string;
-    let origenPermitido: string;
     try {
       origenSolicitado = new URL(urlCompleta).origin;
-      origenPermitido = new URL(this.baseApiUrl).origin;
     } catch {
-      throw new BadRequestException('La URL del documento no es válida.');
+      throw new BadRequestException(
+        'No fue posible obtener el PDF del resultado.',
+      );
     }
-
-    if (origenSolicitado !== origenPermitido) {
+    if (origenSolicitado !== new URL(this.baseApiUrl).origin) {
       this.logger.warn(
-        `🚫 Intento de proxy hacia un origen no autorizado: ${origenSolicitado}`,
+        `🚫 Labcore entregó un PDF de un origen no autorizado: ${origenSolicitado}`,
       );
       throw new BadRequestException(
-        'La URL del documento no pertenece a un origen autorizado.',
+        'No fue posible obtener el PDF del resultado.',
       );
     }
-
-    this.logger.log(`📥 Proxying PDF desde ${urlCompleta}`);
 
     try {
-      // 2. Intentar petición anónima (según especificación Labcore: RecuperarDocumento es anónimo)
+      // Según Labcore, RecuperarDocumento es anónimo; si falla se reintenta autenticado.
       let resp = await fetch(urlCompleta, {
+        redirect: 'error',
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-
-      // 3. Fallback a petición con autenticación
       if (!resp.ok) {
-        const errorAnon = await resp
-          .clone()
-          .text()
-          .catch(() => '');
-        this.logger.warn(
-          `⚠️ Petición anónima a PDF retornó ${resp.status}: ${errorAnon}. Reintentando con autenticación...`,
-        );
-
-        try {
-          const { authKey, cookie } = await this.autenticar();
-          const headers: Record<string, string> = {
-            Authorization: authKey.startsWith('Bearer ')
-              ? authKey
-              : `Bearer ${authKey}`,
-          };
-          if (cookie) headers['Cookie'] = cookie;
-
-          resp = await fetch(urlCompleta, {
-            headers,
-            signal: AbortSignal.timeout(this.timeoutMs),
-          });
-        } catch (authErr: any) {
-          this.logger.warn(
-            `No fue posible reautenticar para el PDF: ${authErr.message}`,
-          );
-        }
+        const { authKey, cookie } = await this.autenticar();
+        const headers: Record<string, string> = {
+          Authorization: authKey.startsWith('Bearer ')
+            ? authKey
+            : `Bearer ${authKey}`,
+        };
+        if (cookie) headers['Cookie'] = cookie;
+        resp = await fetch(urlCompleta, {
+          headers,
+          redirect: 'error',
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
       }
-
       if (!resp.ok) {
-        const errorText = await resp.text().catch(() => '');
         this.logger.error(
-          `❌ Error descargando PDF de Labcore (HTTP ${resp.status}): ${errorText}`,
+          `❌ Labcore respondió HTTP ${resp.status} al descargar el PDF`,
         );
         throw new BadRequestException(
-          `El servidor de laboratorio no pudo generar el PDF (HTTP ${resp.status}). ${errorText}`,
+          'No fue posible obtener el PDF del resultado.',
         );
       }
-
-      const contentType = resp.headers.get('content-type') || 'application/pdf';
-      res.setHeader('Content-Type', contentType);
-      res.setHeader(
-        'Content-Disposition',
-        'inline; filename="Resultado_Laboratorio.pdf"',
-      );
-
-      const arrayBuffer = await resp.arrayBuffer();
-      res.send(Buffer.from(arrayBuffer));
+      return Buffer.from(await resp.arrayBuffer());
     } catch (err: any) {
       if (err instanceof BadRequestException) throw err;
-      this.logger.error(`❌ Excepción al descargar PDF: ${err.message}`);
+      this.logger.error(`❌ Excepción al descargar PDF: ${err?.message}`);
       throw new BadRequestException(
-        `Error al obtener el archivo PDF: ${err.message}`,
+        'No fue posible obtener el PDF del resultado.',
       );
     }
   }
