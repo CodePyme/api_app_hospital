@@ -34,6 +34,9 @@ let EstrategiaJwt = class EstrategiaJwt extends (0, passport_1.PassportStrategy)
         if (!req.tenantConexion) {
             throw new common_1.UnauthorizedException('Tenant no configurado para la petición');
         }
+        if (!cargaJwt.tenant || cargaJwt.tenant !== req.tenant?.id) {
+            throw new common_1.UnauthorizedException('La sesión no corresponde a esta entidad. Inicia sesión nuevamente.');
+        }
         const repositorioUsuario = req.tenantConexion.getRepository(usuario_entity_1.Usuario);
         const usuario = await repositorioUsuario.findOne({
             where: { id: cargaJwt.sub, activo: true },

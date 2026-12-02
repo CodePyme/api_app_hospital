@@ -19,10 +19,16 @@ export declare class AutenticacionService {
     private readonly RONDAS_HASH;
     private readonly MINUTOS_EXPIRACION_OTP;
     private readonly MAX_INTENTOS_OTP;
+    private readonly LONGITUD_OTP;
+    private readonly MAX_SOLICITUDES_OTP_HORA;
+    private readonly MENSAJE_DATOS_NO_VALIDOS;
     constructor(request: Request, servicioJwt: JwtService, correoService: CorreoService, hospitalService: IntegracionHospitalService, configService: ConfigService);
     private get repositorioUsuario();
     private get repositorioOtp();
     private get repositorioPaciente();
+    private hashearOtp;
+    private hashesIguales;
+    private validarLimiteSolicitudesOtp;
     solicitarOtp(solicitarOtpDto: SolicitarOtpDto): Promise<RespuestaApi<{
         correoDestino?: string;
         correoEnmascarado: string;

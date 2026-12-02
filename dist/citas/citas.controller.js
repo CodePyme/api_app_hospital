@@ -13,6 +13,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CitasController = void 0;
+const paginacion_util_1 = require("../common/utils/paginacion.util");
 const common_1 = require("@nestjs/common");
 const citas_service_1 = require("./citas.service");
 const crear_cita_dto_1 = require("./dto/crear-cita.dto");
@@ -38,9 +39,8 @@ let CitasController = class CitasController {
         return this.citasService.crearCita(crearCitaDto);
     }
     async obtenerTodasLasCitas(req, pagina, limite) {
-        const numeroPagina = pagina ? parseInt(pagina, 10) : 1;
-        const numeroLimite = limite ? parseInt(limite, 10) : 10;
-        return this.citasService.obtenerTodasLasCitas(numeroPagina, numeroLimite, req.user);
+        const paginacion = (0, paginacion_util_1.normalizarPaginacion)(pagina, limite);
+        return this.citasService.obtenerTodasLasCitas(paginacion.pagina, paginacion.limite, req.user);
     }
     async obtenerCitasPorPaciente(pacienteId) {
         return this.citasService.obtenerCitasPorPaciente(pacienteId);

@@ -125,13 +125,12 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
         });
         const urlCompleta = `${baseUrl}?${params.toString()}`;
         const timeoutMs = this.configService.get('CITAS_TIMEOUT_MS', 15000);
-        const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER', 'po_divergent');
-        const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS', 'QgXz18YcMqg4iu');
-        console.log('\n======================================================');
-        console.log('🚀 [CONSULTA AGENDA SAP PO]');
-        console.log('URL:', urlCompleta);
-        console.log('Paciente:', { tipoDocSap, numeroDocLimpio });
-        console.log('======================================================\n');
+        const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER');
+        const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS');
+        if (!authUser || !authPass) {
+            this.logger.error('❌ DEMOGRAFICOS_AUTH_USER / DEMOGRAFICOS_AUTH_PASS no están configurados en el .env');
+            throw new common_1.ServiceUnavailableException('El servicio de citas no está disponible en este momento.');
+        }
         try {
             const headers = {
                 Accept: 'application/json',
@@ -149,10 +148,6 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
             }).finally(() => clearTimeout(temporizador));
             if (respuesta.ok) {
                 const datos = await respuesta.json();
-                console.log('\n======================================================');
-                console.log('📥 [RESPUESTA AGENDA SAP PO] HTTP Status:', respuesta.status);
-                console.log(JSON.stringify(datos, null, 2));
-                console.log('======================================================\n');
                 return this.mapearRespuestaAgenda(datos);
             }
             else {
@@ -186,13 +181,12 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
         });
         const urlCompleta = `${baseUrl}?${params.toString()}`;
         const timeoutMs = this.configService.get('CITAS_TIMEOUT_MS', 15000);
-        const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER', 'po_divergent');
-        const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS', 'QgXz18YcMqg4iu');
-        console.log('\n======================================================');
-        console.log('🚀 [CANCELACIÓN CITA SAP PO - PUT]');
-        console.log('URL:', urlCompleta);
-        console.log('Parámetros:', { IdCita: idCitaLimpio, IdMotivo: idMotivo, Limite_Horas: limiteHoras });
-        console.log('======================================================\n');
+        const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER');
+        const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS');
+        if (!authUser || !authPass) {
+            this.logger.error('❌ DEMOGRAFICOS_AUTH_USER / DEMOGRAFICOS_AUTH_PASS no están configurados en el .env');
+            throw new common_1.ServiceUnavailableException('El servicio de citas no está disponible en este momento.');
+        }
         try {
             const headers = {
                 Accept: 'application/json',
@@ -210,10 +204,6 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
             }).finally(() => clearTimeout(temporizador));
             if (respuesta.ok) {
                 const datos = await respuesta.json();
-                console.log('\n======================================================');
-                console.log('📥 [RESPUESTA CANCELACIÓN SAP PO] HTTP Status:', respuesta.status);
-                console.log(JSON.stringify(datos, null, 2));
-                console.log('======================================================\n');
                 const idMessage = datos?.IdMessage || '000';
                 const message = datos?.Message || 'Cancelación procesada';
                 const exitosa = idMessage === '000';
@@ -237,7 +227,7 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
             this.logger.error(`❌ Error de conexión al cancelar cita en SAP PO: ${error.message}`);
             return {
                 idMessage: 'ERR_CONN',
-                message: `No fue posible comunicarse con el servicio de citas: ${error.message}`,
+                message: 'No fue posible comunicarse con el servicio de citas. Intenta de nuevo más tarde.',
                 exitosa: false,
             };
         }
