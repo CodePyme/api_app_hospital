@@ -9,6 +9,7 @@ import { esSuperAdminPlataforma } from '../../common/utils/super-admin.util';
 
 interface CargaJwt {
   sub: string;
+  tenant?: string;
   correoElectronico: string;
   rol: string;
   nombres?: string;
@@ -39,6 +40,12 @@ export class EstrategiaJwt extends PassportStrategy(Strategy) {
   async validate(req: Request, cargaJwt: CargaJwt): Promise<any> {
     if (!req.tenantConexion) {
       throw new UnauthorizedException('Tenant no configurado para la petición');
+    }
+
+    // El token debe haber sido emitido por el mismo tenant de la petición. Sin esto, la cabecera
+    // X-Tenant-Domain permitía usar un token de un tenant en otro con el mismo UUID de usuario.
+    if (!cargaJwt.tenant || cargaJwt.tenant !== req.tenant?.id) {
+      throw new UnauthorizedException('La sesión no corresponde a esta entidad. Inicia sesión nuevamente.');
     }
 
     const repositorioUsuario = req.tenantConexion.getRepository(Usuario);

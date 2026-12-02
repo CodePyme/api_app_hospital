@@ -1,3 +1,4 @@
+import { esDominioLocal, esEntornoDesarrollo } from '../common/utils/entorno.util';
 import {
   Injectable,
   NestMiddleware,
@@ -49,15 +50,19 @@ export class TenantMiddleware implements NestMiddleware {
       throw new NotFoundException('No se pudo determinar el tenant: dominio no proporcionado');
     }
 
+    // Fuera de desarrollo no se aceptan tenants locales: el tenant "localhost" apunta a la BD
+    // maestra y cualquiera podía alcanzarlo enviando X-Tenant-Domain: localhost.
+    if (esDominioLocal(dominio) && !esEntornoDesarrollo()) {
+      throw new NotFoundException('Tenant no encontrado');
+    }
+
     this.logger.debug(`🏢 Resolviendo tenant para dominio: ${dominio}`);
 
     // Buscar el tenant en la base de datos maestra
     const tenant = await this.tenantService.buscarPorDominio(dominio);
 
     if (!tenant) {
-      throw new NotFoundException(
-        `Tenant no encontrado para el dominio: ${dominio}`,
-      );
+      throw new NotFoundException('Tenant no encontrado');
     }
 
     if (!tenant.activo) {

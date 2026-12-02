@@ -2,8 +2,10 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { TenantConnectionManager } from './tenant-connection.manager';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Tenant } from './tenant.entity';
@@ -18,9 +20,30 @@ export class TenantService {
   constructor(
     @InjectRepository(Tenant)
     private readonly repositorioTenant: Repository<Tenant>,
+    private readonly connectionManager: TenantConnectionManager,
   ) {}
 
+  /**
+   * Si TENANT_DB_HOSTS_PERMITIDOS está configurado (lista separada por comas), solo se aceptan
+   * esos servidores de BD para los tenants (evita apuntar un tenant a un servidor externo).
+   *
+   * @param dbHost Servidor de BD solicitado.
+   * @author calvarez
+   */
+  private validarHostPermitido(dbHost?: string): void {
+    if (dbHost === undefined) return;
+    const permitidos = (process.env.TENANT_DB_HOSTS_PERMITIDOS ?? '')
+      .split(',')
+      .map((host) => host.trim().toLowerCase())
+      .filter(Boolean);
+    if (permitidos.length > 0 && !permitidos.includes(dbHost.trim().toLowerCase())) {
+      throw new BadRequestException('El servidor de base de datos no está permitido.');
+    }
+  }
+
   async crearTenant(crearTenantDto: CrearTenantDto): Promise<RespuestaApi<Tenant>> {
+    this.validarHostPermitido(crearTenantDto.dbHost);
+
     // Verificar dominio duplicado
     const dominioExistente = await this.repositorioTenant.findOne({
       where: { dominio: crearTenantDto.dominio },
@@ -126,8 +149,29 @@ export class TenantService {
       }
     }
 
+    // Seguridad: cambiar el destino de la conexión exige reenviar la contraseña. Si no, quien
+    // edite el tenant podría apuntarlo a un servidor propio y recibir las credenciales guardadas.
+    const cambiaConexion =
+      (actualizarTenantDto.dbHost !== undefined && actualizarTenantDto.dbHost !== tenant.dbHost) ||
+      (actualizarTenantDto.dbPort !== undefined && Number(actualizarTenantDto.dbPort) !== Number(tenant.dbPort)) ||
+      (actualizarTenantDto.dbUsername !== undefined && actualizarTenantDto.dbUsername !== tenant.dbUsername) ||
+      (actualizarTenantDto.dbDatabase !== undefined && actualizarTenantDto.dbDatabase !== tenant.dbDatabase);
+    if (cambiaConexion && !actualizarTenantDto.dbPassword) {
+      throw new BadRequestException(
+        'Para cambiar el servidor, puerto, usuario o base de datos debe enviar nuevamente la contraseña de la BD.',
+      );
+    }
+    this.validarHostPermitido(actualizarTenantDto.dbHost);
+
+    const dominioAnterior = tenant.dominio;
     Object.assign(tenant, actualizarTenantDto);
     const tenantActualizado = await this.repositorioTenant.save(tenant);
+
+    // Descartar la conexión cacheada para que no siga usando los datos anteriores
+    await this.connectionManager.cerrarConexion(dominioAnterior);
+    if (tenantActualizado.dominio !== dominioAnterior) {
+      await this.connectionManager.cerrarConexion(tenantActualizado.dominio);
+    }
 
     return {
       exito: true,
