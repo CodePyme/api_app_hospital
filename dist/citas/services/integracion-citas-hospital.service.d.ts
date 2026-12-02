@@ -1,3 +1,4 @@
+import { ParametrosIntegracionService } from '../../parametros-integracion/parametros-integracion.service';
 import { ConfigService } from '@nestjs/config';
 export interface DetalleCitaSap {
     idCita: string;
@@ -32,8 +33,9 @@ export interface RespuestaCancelacionSap {
 }
 export declare class IntegracionCitasHospitalService {
     private readonly configService;
+    private readonly parametros;
     private readonly logger;
-    constructor(configService: ConfigService);
+    constructor(configService: ConfigService, parametros: ParametrosIntegracionService);
     private normalizarTipoDocumento;
     private getEndpointAgenda;
     private getEndpointCancelarCita;

@@ -15,13 +15,16 @@ const entorno_util_1 = require("../common/utils/entorno.util");
 const common_1 = require("@nestjs/common");
 const tenant_service_1 = require("./tenant.service");
 const tenant_connection_manager_1 = require("./tenant-connection.manager");
+const parametros_cache_service_1 = require("../parametros-integracion/parametros-cache.service");
 let TenantMiddleware = TenantMiddleware_1 = class TenantMiddleware {
     tenantService;
     connectionManager;
+    parametrosCache;
     logger = new common_1.Logger(TenantMiddleware_1.name);
-    constructor(tenantService, connectionManager) {
+    constructor(tenantService, connectionManager, parametrosCache) {
         this.tenantService = tenantService;
         this.connectionManager = connectionManager;
+        this.parametrosCache = parametrosCache;
     }
     async use(req, res, next) {
         const dominioRaw = req.headers['x-tenant-domain'] ||
@@ -46,6 +49,7 @@ let TenantMiddleware = TenantMiddleware_1 = class TenantMiddleware {
         req.tenantDominio = dominio;
         req.tenantConexion = conexion;
         req.tenant = tenant;
+        req.parametrosIntegracion = await this.parametrosCache.obtener(tenant.id, conexion);
         next();
     }
 };
@@ -53,6 +57,7 @@ exports.TenantMiddleware = TenantMiddleware;
 exports.TenantMiddleware = TenantMiddleware = TenantMiddleware_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [tenant_service_1.TenantService,
-        tenant_connection_manager_1.TenantConnectionManager])
+        tenant_connection_manager_1.TenantConnectionManager,
+        parametros_cache_service_1.ParametrosCacheService])
 ], TenantMiddleware);
 //# sourceMappingURL=tenant.middleware.js.map

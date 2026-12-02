@@ -17,7 +17,19 @@ const cita_entity_1 = require("../citas/entities/cita.entity");
 const auditoria_cancelacion_cita_entity_1 = require("../citas/entities/auditoria-cancelacion-cita.entity");
 const rol_entity_1 = require("../roles/entities/rol.entity");
 const permiso_entity_1 = require("../permisos/entities/permiso.entity");
-const ENTIDADES_TENANT = [usuario_entity_1.Usuario, codigo_otp_entity_1.CodigoOtp, paciente_entity_1.Paciente, cita_entity_1.Cita, auditoria_cancelacion_cita_entity_1.AuditoriaCancelacionCita, rol_entity_1.Rol, permiso_entity_1.Permiso];
+const parametro_integracion_entity_1 = require("../parametros-integracion/entities/parametro-integracion.entity");
+const auditoria_parametro_entity_1 = require("../parametros-integracion/entities/auditoria-parametro.entity");
+const ENTIDADES_TENANT = [
+    usuario_entity_1.Usuario,
+    codigo_otp_entity_1.CodigoOtp,
+    paciente_entity_1.Paciente,
+    cita_entity_1.Cita,
+    auditoria_cancelacion_cita_entity_1.AuditoriaCancelacionCita,
+    rol_entity_1.Rol,
+    permiso_entity_1.Permiso,
+    parametro_integracion_entity_1.ParametroIntegracion,
+    auditoria_parametro_entity_1.AuditoriaParametro,
+];
 let TenantConnectionManager = TenantConnectionManager_1 = class TenantConnectionManager {
     logger = new common_1.Logger(TenantConnectionManager_1.name);
     conexiones = new Map();

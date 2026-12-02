@@ -11,21 +11,24 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var IntegracionXeroService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.IntegracionXeroService = void 0;
+const parametros_integracion_service_1 = require("../../parametros-integracion/parametros-integracion.service");
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 let IntegracionXeroService = class IntegracionXeroService {
     static { IntegracionXeroService_1 = this; }
     configService;
+    parametros;
     logger = new common_1.Logger(IntegracionXeroService_1.name);
     static PATRON_TICKET_VALIDO = /^[A-Za-z0-9%._~+\-/=]{4,512}$/;
     static PATRON_NUMERO_DOCUMENTO = /^[A-Za-z0-9-]{3,20}$/;
     static PATRON_TIPO_DOCUMENTO = /^[A-Za-z]{1,4}$/;
     static PATRON_NUMERO_ACCESO = /^[A-Za-z0-9-]{1,64}$/;
-    constructor(configService) {
+    constructor(configService, parametros) {
         this.configService = configService;
+        this.parametros = parametros;
     }
     obtenerVariableObligatoria(nombre) {
-        const valor = this.configService.get(nombre);
+        const valor = this.parametros.obtener(nombre);
         if (!valor || !String(valor).trim()) {
             this.logger.error(`❌ La variable ${nombre} no está configurada en el archivo .env`);
             throw new common_1.ServiceUnavailableException('El visor de imágenes diagnósticas no está configurado. Comuníquese con la institución.');
@@ -33,7 +36,7 @@ let IntegracionXeroService = class IntegracionXeroService {
         return String(valor).trim();
     }
     obtenerVariable(nombre, valorPorDefecto) {
-        const valor = this.configService.get(nombre);
+        const valor = this.parametros.obtener(nombre);
         return valor && String(valor).trim()
             ? String(valor).trim()
             : valorPorDefecto;
@@ -157,6 +160,7 @@ let IntegracionXeroService = class IntegracionXeroService {
 exports.IntegracionXeroService = IntegracionXeroService;
 exports.IntegracionXeroService = IntegracionXeroService = IntegracionXeroService_1 = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [config_1.ConfigService])
+    __metadata("design:paramtypes", [config_1.ConfigService,
+        parametros_integracion_service_1.ParametrosIntegracionService])
 ], IntegracionXeroService);
 //# sourceMappingURL=integracion-xero.service.js.map
