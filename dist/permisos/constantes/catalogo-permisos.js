@@ -27,6 +27,12 @@ exports.CATALOGO_PERMISOS = [
         modulo: 'pacientes',
     },
     {
+        codigo: 'pacientes.eliminar',
+        nombre: 'Eliminar Pacientes',
+        descripcion: 'Permite eliminar registros de pacientes',
+        modulo: 'pacientes',
+    },
+    {
         codigo: 'citas.ver',
         nombre: 'Ver Citas',
         descripcion: 'Permite consultar citas médicas programadas y pasadas',
@@ -42,6 +48,18 @@ exports.CATALOGO_PERMISOS = [
         codigo: 'citas.cancelar',
         nombre: 'Cancelar Citas',
         descripcion: 'Permite cancelar citas médicas existentes con motivo',
+        modulo: 'citas',
+    },
+    {
+        codigo: 'citas.gestionar',
+        nombre: 'Gestionar Citas de Pacientes',
+        descripcion: 'Permite al personal crear, consultar, modificar y cancelar citas de cualquier paciente',
+        modulo: 'citas',
+    },
+    {
+        codigo: 'citas.eliminar',
+        nombre: 'Eliminar Citas',
+        descripcion: 'Permite eliminar registros de citas',
         modulo: 'citas',
     },
     {

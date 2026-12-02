@@ -21,20 +21,24 @@ exports.CancelarCitaDto = CancelarCitaDto;
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsNotEmpty)({ message: 'El identificador de la cita (IdCita) es requerido' }),
+    (0, class_validator_1.Matches)(/^[A-Za-z0-9-]{1,30}$/, { message: 'El identificador de la cita no es válido' }),
     __metadata("design:type", String)
 ], CancelarCitaDto.prototype, "idCita", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsNotEmpty)({ message: 'El motivo de cancelación (IdMotivo) es requerido' }),
+    (0, class_validator_1.MaxLength)(10, { message: 'El motivo de cancelación no es válido' }),
     __metadata("design:type", String)
 ], CancelarCitaDto.prototype, "idMotivo", void 0);
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.MaxLength)(500, { message: 'Las observaciones no pueden superar 500 caracteres' }),
     __metadata("design:type", String)
 ], CancelarCitaDto.prototype, "observaciones", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsObject)({ message: 'Los datos de la cita deben ser un objeto' }),
     __metadata("design:type", Object)
 ], CancelarCitaDto.prototype, "datosCita", void 0);
 //# sourceMappingURL=cancelar-cita.dto.js.map

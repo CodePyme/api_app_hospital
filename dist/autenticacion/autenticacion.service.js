@@ -59,6 +59,7 @@ const config_1 = require("@nestjs/config");
 const correo_service_1 = require("./services/correo.service");
 const integracion_hospital_service_1 = require("./services/integracion-hospital.service");
 const permisos_utils_1 = require("../permisos/permisos.utils");
+const super_admin_util_1 = require("../common/utils/super-admin.util");
 let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
     request;
     servicioJwt;
@@ -296,7 +297,8 @@ let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
         };
         const token = await this.servicioJwt.signAsync(cargaJwt);
         const { contrasena: _contrasena, ...usuarioSinContrasena } = usuario;
-        const permisosUsuario = (0, permisos_utils_1.calcularPermisosConsolidados)(usuario);
+        const esSuperAdmin = (0, super_admin_util_1.esSuperAdminPlataforma)(usuario.correoElectronico, this.request.tenant);
+        const permisosUsuario = (0, permisos_utils_1.calcularPermisosConsolidados)(usuario, esSuperAdmin);
         return {
             exito: true,
             mensaje: 'Autenticación exitosa',
@@ -305,30 +307,10 @@ let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
                 usuario: {
                     ...usuarioSinContrasena,
                     permisos: permisosUsuario,
+                    esSuperAdmin,
                 },
                 paciente,
             },
-        };
-    }
-    async registrarUsuario(registrarUsuarioDto) {
-        const usuarioExistente = await this.repositorioUsuario.findOne({
-            where: { correoElectronico: registrarUsuarioDto.correoElectronico },
-        });
-        if (usuarioExistente) {
-            throw new common_1.ConflictException(`Ya existe un usuario con el correo ${registrarUsuarioDto.correoElectronico}`);
-        }
-        const contrasenaHasheada = await bcrypt.hash(registrarUsuarioDto.contrasena, this.RONDAS_HASH);
-        const nuevoUsuario = this.repositorioUsuario.create({
-            ...registrarUsuarioDto,
-            contrasena: contrasenaHasheada,
-            rol: usuario_entity_1.RolUsuario.PACIENTE,
-        });
-        const usuarioGuardado = await this.repositorioUsuario.save(nuevoUsuario);
-        const { contrasena: _contrasena, ...usuarioSinContrasena } = usuarioGuardado;
-        return {
-            exito: true,
-            mensaje: 'Usuario registrado exitosamente',
-            datos: usuarioSinContrasena,
         };
     }
     async iniciarSesion(iniciarSesionDto) {
@@ -343,7 +325,8 @@ let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
         if (!contrasenaValida) {
             throw new common_1.UnauthorizedException('Credenciales incorrectas');
         }
-        const permisosUsuario = (0, permisos_utils_1.calcularPermisosConsolidados)(usuario);
+        const esSuperAdmin = (0, super_admin_util_1.esSuperAdminPlataforma)(usuario.correoElectronico, this.request.tenant);
+        const permisosUsuario = (0, permisos_utils_1.calcularPermisosConsolidados)(usuario, esSuperAdmin);
         const cargaJwt = {
             sub: usuario.id,
             correoElectronico: usuario.correoElectronico,
@@ -359,21 +342,24 @@ let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
                 usuario: {
                     ...usuarioSinContrasena,
                     permisos: permisosUsuario,
+                    esSuperAdmin,
                 },
             },
         };
     }
     async obtenerPerfilUsuario(usuario) {
         const { contrasena: _contrasena, ...perfilUsuario } = usuario;
+        const esSuperAdmin = usuario.esSuperAdmin === true;
         const permisosUsuario = Array.isArray(usuario.permisos)
             ? usuario.permisos
-            : (0, permisos_utils_1.calcularPermisosConsolidados)(usuario);
+            : (0, permisos_utils_1.calcularPermisosConsolidados)(usuario, esSuperAdmin);
         return {
             exito: true,
             mensaje: 'Perfil del usuario obtenido exitosamente',
             datos: {
                 ...perfilUsuario,
                 permisos: permisosUsuario,
+                esSuperAdmin,
             },
         };
     }

@@ -9,14 +9,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.SuperAdminGuard = void 0;
 const common_1 = require("@nestjs/common");
 let SuperAdminGuard = class SuperAdminGuard {
-    CORREO_SUPER_ADMIN = 'admin@codepyme.com';
     canActivate(context) {
         const solicitud = context.switchToHttp().getRequest();
         const usuario = solicitud.user;
         if (!usuario) {
             throw new common_1.ForbiddenException('Acceso denegado: se requiere autenticación');
         }
-        if (usuario.correoElectronico !== this.CORREO_SUPER_ADMIN) {
+        if (usuario.esSuperAdmin !== true) {
             throw new common_1.ForbiddenException('Acceso denegado: solo el super administrador puede gestionar los tenants');
         }
         return true;

@@ -3,7 +3,6 @@ import { JwtService } from '@nestjs/jwt';
 import { Usuario } from './entities/usuario.entity';
 import { Paciente } from '../pacientes/entities/paciente.entity';
 import { IniciarSesionDto } from './dto/iniciar-sesion.dto';
-import { RegistrarUsuarioDto } from './dto/registrar-usuario.dto';
 import { ConfigService } from '@nestjs/config';
 import { SolicitarOtpDto } from './dto/solicitar-otp.dto';
 import { VerificarOtpDto } from './dto/verificar-otp.dto';
@@ -35,13 +34,13 @@ export declare class AutenticacionService {
         usuario: Omit<Usuario, 'contrasena'>;
         paciente: Paciente;
     }>>;
-    registrarUsuario(registrarUsuarioDto: RegistrarUsuarioDto): Promise<RespuestaApi<Omit<Usuario, 'contrasena'>>>;
     iniciarSesion(iniciarSesionDto: IniciarSesionDto): Promise<RespuestaApi<{
         token: string;
         usuario: any;
     }>>;
     obtenerPerfilUsuario(usuario: Usuario & {
         permisos?: string[];
+        esSuperAdmin?: boolean;
     }): Promise<RespuestaApi<any>>;
     private enmascararCorreo;
     private enmascararTelefono;

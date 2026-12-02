@@ -19,6 +19,7 @@ var RolUsuario;
     RolUsuario["MEDICO"] = "medico";
     RolUsuario["RECEPCIONISTA"] = "recepcionista";
     RolUsuario["PACIENTE"] = "paciente";
+    RolUsuario["PERSONALIZADO"] = "personalizado";
 })(RolUsuario || (exports.RolUsuario = RolUsuario = {}));
 let Usuario = class Usuario {
     id;
