@@ -1,3 +1,4 @@
+import { ParametrosIntegracionService } from '../parametros-integracion/parametros-integracion.service';
 import {
   Injectable,
   Logger,
@@ -47,20 +48,26 @@ export class ResultadosService {
     );
   }
 
-  // Caché de token estático de clase para reutilizar en peticiones
-  private static tokenCache: {
-    authKey: string;
-    cookie: string;
-    expiraEn: number;
-  } | null = null;
+  // Caché de tokens de Labcore por servidor + usuario: cada clínica puede tener sus propias
+  // credenciales, así que nunca se reutiliza el token de una en otra.
+  private static tokensPorCredencial = new Map<
+    string,
+    { authKey: string; cookie: string; expiraEn: number }
+  >();
+
+  /** Llave de la caché de token para las credenciales vigentes. */
+  private get llaveCacheToken(): string {
+    return `${this.baseApiUrl}|${this.login}`;
+  }
 
   constructor(
     @Inject(REQUEST) private readonly request: Request,
     private readonly configService: ConfigService,
+    private readonly parametros: ParametrosIntegracionService,
   ) {}
 
   private get baseApiUrl(): string {
-    const url = this.configService.get<string>('LABCORE_API_URL');
+    const url = this.parametros.obtener<string>('LABCORE_API_URL');
     if (!url) {
       this.logger.error(
         '❌ La variable LABCORE_API_URL no está configurada en el archivo .env',
@@ -73,7 +80,7 @@ export class ResultadosService {
   }
 
   private get login(): string {
-    const login = this.configService.get<string>('LABCORE_LOGIN');
+    const login = this.parametros.obtener<string>('LABCORE_LOGIN');
     if (!login) {
       this.logger.error(
         '❌ La variable LABCORE_LOGIN no está configurada en el archivo .env',
@@ -86,7 +93,7 @@ export class ResultadosService {
   }
 
   private get password(): string {
-    const pass = this.configService.get<string>('LABCORE_PASSWORD');
+    const pass = this.parametros.obtener<string>('LABCORE_PASSWORD');
     if (!pass) {
       this.logger.error(
         '❌ La variable LABCORE_PASSWORD no está configurada en el archivo .env',
@@ -99,7 +106,7 @@ export class ResultadosService {
   }
 
   private get timeoutMs(): number {
-    const val = this.configService.get<string | number>('LABCORE_TIMEOUT_MS');
+    const val = this.parametros.obtener<string | number>('LABCORE_TIMEOUT_MS');
     return val ? parseInt(String(val), 10) : 10000;
   }
 
@@ -108,14 +115,9 @@ export class ResultadosService {
    */
   async autenticar(): Promise<{ authKey: string; cookie: string }> {
     const ahora = Date.now();
-    if (
-      ResultadosService.tokenCache &&
-      ResultadosService.tokenCache.expiraEn > ahora
-    ) {
-      return {
-        authKey: ResultadosService.tokenCache.authKey,
-        cookie: ResultadosService.tokenCache.cookie,
-      };
+    const tokenGuardado = ResultadosService.tokensPorCredencial.get(this.llaveCacheToken);
+    if (tokenGuardado && tokenGuardado.expiraEn > ahora) {
+      return { authKey: tokenGuardado.authKey, cookie: tokenGuardado.cookie };
     }
 
     const url = `${this.baseApiUrl}/Authenticate`;
@@ -166,11 +168,11 @@ export class ResultadosService {
       }
 
       // Guardar en caché por 8 minutos (el token suele durar 10 min)
-      ResultadosService.tokenCache = {
+      ResultadosService.tokensPorCredencial.set(this.llaveCacheToken, {
         authKey,
         cookie,
         expiraEn: ahora + 8 * 60 * 1000,
-      };
+      });
 
       this.logger.log('✅ Autenticación exitosa con Labcore API');
       return { authKey, cookie };
@@ -376,7 +378,7 @@ export class ResultadosService {
     const url = `${this.baseApiUrl}/OrderDetail`;
 
     const codeReporte =
-      this.configService.get<string>('LABCORE_REPORT_CODE') || 'RP001';
+      this.parametros.obtener<string>('LABCORE_REPORT_CODE') || 'RP001';
     const bodyPeticion: any = {
       ClientCode: clientCode || '',
       Orders: [internalNumber],

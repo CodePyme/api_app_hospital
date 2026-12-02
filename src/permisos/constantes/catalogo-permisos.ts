@@ -191,6 +191,21 @@ export const CATALOGO_PERMISOS: DefinicionPermiso[] = [
     modulo: 'permisos',
   },
 
+  // Parametrización de integraciones (SAP PO, Labcore, Xero)
+  {
+    codigo: 'parametros.ver',
+    nombre: 'Ver Parámetros de Integración',
+    descripcion: 'Permite ver las URLs y la configuración de las integraciones externas',
+    modulo: 'parametros',
+  },
+  {
+    codigo: 'parametros.editar',
+    nombre: 'Editar Parámetros de Integración',
+    descripcion:
+      'Permite cambiar URLs, usuarios, contraseñas y tiempos de espera de las integraciones externas',
+    modulo: 'parametros',
+  },
+
   // Configuración de Tenant / Entidad
   {
     codigo: 'configuracion.ver',

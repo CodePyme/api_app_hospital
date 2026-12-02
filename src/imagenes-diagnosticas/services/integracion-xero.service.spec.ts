@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { IntegracionXeroService } from './integracion-xero.service';
+import type { ParametrosIntegracionService } from '../../parametros-integracion/parametros-integracion.service';
 
 /**
  * Crea el servicio con una configuración en memoria.
@@ -18,7 +19,10 @@ function crearServicio(
   const configuracion = {
     get: (clave: string) => valores[clave],
   } as unknown as ConfigService;
-  return new IntegracionXeroService(configuracion);
+  const parametros = {
+    obtener: (clave: string, defecto?: string) => valores[clave] ?? defecto,
+  } as unknown as ParametrosIntegracionService;
+  return new IntegracionXeroService(configuracion, parametros);
 }
 
 const configuracionBase: Record<string, string> = {

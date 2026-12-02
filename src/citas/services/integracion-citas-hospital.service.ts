@@ -1,3 +1,4 @@
+import { ParametrosIntegracionService } from '../../parametros-integracion/parametros-integracion.service';
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -39,7 +40,8 @@ export interface RespuestaCancelacionSap {
 export class IntegracionCitasHospitalService {
   private readonly logger = new Logger(IntegracionCitasHospitalService.name);
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(private readonly configService: ConfigService,
+    private readonly parametros: ParametrosIntegracionService,) {}
 
   private normalizarTipoDocumento(tipoDoc: string): string {
     if (!tipoDoc) return 'CC';
@@ -102,12 +104,12 @@ export class IntegracionCitasHospitalService {
   }
 
   private getEndpointAgenda(): string {
-    const urlConfigurada = this.configService.get<string>('CITAS_API_URL');
+    const urlConfigurada = this.parametros.obtener<string>('CITAS_API_URL');
     if (urlConfigurada) {
       return urlConfigurada;
     }
 
-    const demoUrl = this.configService.get<string>('DEMOGRAFICOS_API_URL', '');
+    const demoUrl = this.parametros.obtener<string>('DEMOGRAFICOS_API_URL', '');
     if (demoUrl) {
       return demoUrl.replace('datosdemograficospaciente', 'appointmentlistpatient');
     }
@@ -129,12 +131,12 @@ export class IntegracionCitasHospitalService {
   }
 
   private getEndpointCancelarCita(): string {
-    const urlConfigurada = this.configService.get<string>('CANCELAR_CITA_API_URL');
+    const urlConfigurada = this.parametros.obtener<string>('CANCELAR_CITA_API_URL');
     if (urlConfigurada) {
       return urlConfigurada;
     }
 
-    const demoUrl = this.configService.get<string>('DEMOGRAFICOS_API_URL', '');
+    const demoUrl = this.parametros.obtener<string>('DEMOGRAFICOS_API_URL', '');
     if (demoUrl) {
       return demoUrl.replace('datosdemograficospaciente', 'cancelappointment');
     }
@@ -163,7 +165,7 @@ export class IntegracionCitasHospitalService {
     numeroDocumento: string;
   }): Promise<RespuestaAgendaSap> {
     const baseUrl = this.getEndpointAgenda();
-    const centroSanitario = this.configService.get<string>('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
+    const centroSanitario = this.parametros.obtener<string>('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
     const tipoDocSap = this.normalizarTipoDocumento(parametros.tipoDocumento);
     const numeroDocLimpio = parametros.numeroDocumento.trim();
 
@@ -174,10 +176,10 @@ export class IntegracionCitasHospitalService {
     });
 
     const urlCompleta = `${baseUrl}?${params.toString()}`;
-    const timeoutMs = this.configService.get<number>('CITAS_TIMEOUT_MS', 15000);
+    const timeoutMs = this.parametros.obtener<number>('CITAS_TIMEOUT_MS', 15000);
     // Credenciales solo desde el .env (antes había usuario y clave de SAP PO escritos en el código)
-    const authUser = this.configService.get<string>('DEMOGRAFICOS_AUTH_USER');
-    const authPass = this.configService.get<string>('DEMOGRAFICOS_AUTH_PASS');
+    const authUser = this.parametros.obtener<string>('DEMOGRAFICOS_AUTH_USER');
+    const authPass = this.parametros.obtener<string>('DEMOGRAFICOS_AUTH_PASS');
     if (!authUser || !authPass) {
       this.logger.error('❌ DEMOGRAFICOS_AUTH_USER / DEMOGRAFICOS_AUTH_PASS no están configurados en el .env');
       throw new ServiceUnavailableException('El servicio de citas no está disponible en este momento.');
@@ -240,7 +242,7 @@ export class IntegracionCitasHospitalService {
     const baseUrl = this.getEndpointCancelarCita();
     const idCitaLimpio = String(parametros.idCita).trim();
     const idMotivo = parametros.idMotivo || 'M11';
-    const limiteHoras = parametros.limiteHoras ?? this.configService.get<number>('CITAS_CANCELAR_LIMITE_HORAS', 24);
+    const limiteHoras = parametros.limiteHoras ?? this.parametros.obtener<number>('CITAS_CANCELAR_LIMITE_HORAS', 24);
 
     const params = new URLSearchParams({
       IdCita: idCitaLimpio,
@@ -249,10 +251,10 @@ export class IntegracionCitasHospitalService {
     });
 
     const urlCompleta = `${baseUrl}?${params.toString()}`;
-    const timeoutMs = this.configService.get<number>('CITAS_TIMEOUT_MS', 15000);
+    const timeoutMs = this.parametros.obtener<number>('CITAS_TIMEOUT_MS', 15000);
     // Credenciales solo desde el .env (antes había usuario y clave de SAP PO escritos en el código)
-    const authUser = this.configService.get<string>('DEMOGRAFICOS_AUTH_USER');
-    const authPass = this.configService.get<string>('DEMOGRAFICOS_AUTH_PASS');
+    const authUser = this.parametros.obtener<string>('DEMOGRAFICOS_AUTH_USER');
+    const authPass = this.parametros.obtener<string>('DEMOGRAFICOS_AUTH_PASS');
     if (!authUser || !authPass) {
       this.logger.error('❌ DEMOGRAFICOS_AUTH_USER / DEMOGRAFICOS_AUTH_PASS no están configurados en el .env');
       throw new ServiceUnavailableException('El servicio de citas no está disponible en este momento.');

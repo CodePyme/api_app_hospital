@@ -165,6 +165,18 @@ exports.CATALOGO_PERMISOS = [
         modulo: 'permisos',
     },
     {
+        codigo: 'parametros.ver',
+        nombre: 'Ver Parámetros de Integración',
+        descripcion: 'Permite ver las URLs y la configuración de las integraciones externas',
+        modulo: 'parametros',
+    },
+    {
+        codigo: 'parametros.editar',
+        nombre: 'Editar Parámetros de Integración',
+        descripcion: 'Permite cambiar URLs, usuarios, contraseñas y tiempos de espera de las integraciones externas',
+        modulo: 'parametros',
+    },
+    {
         codigo: 'configuracion.ver',
         nombre: 'Ver Configuración',
         descripcion: 'Permite ver los datos de personalización del tenant',

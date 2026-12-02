@@ -11,13 +11,16 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var IntegracionCitasHospitalService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.IntegracionCitasHospitalService = void 0;
+const parametros_integracion_service_1 = require("../../parametros-integracion/parametros-integracion.service");
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class IntegracionCitasHospitalService {
     configService;
+    parametros;
     logger = new common_1.Logger(IntegracionCitasHospitalService_1.name);
-    constructor(configService) {
+    constructor(configService, parametros) {
         this.configService = configService;
+        this.parametros = parametros;
     }
     normalizarTipoDocumento(tipoDoc) {
         if (!tipoDoc)
@@ -66,11 +69,11 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
         return mapa[limpio] || limpio.slice(0, 2);
     }
     getEndpointAgenda() {
-        const urlConfigurada = this.configService.get('CITAS_API_URL');
+        const urlConfigurada = this.parametros.obtener('CITAS_API_URL');
         if (urlConfigurada) {
             return urlConfigurada;
         }
-        const demoUrl = this.configService.get('DEMOGRAFICOS_API_URL', '');
+        const demoUrl = this.parametros.obtener('DEMOGRAFICOS_API_URL', '');
         if (demoUrl) {
             return demoUrl.replace('datosdemograficospaciente', 'appointmentlistpatient');
         }
@@ -90,11 +93,11 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
         }
     }
     getEndpointCancelarCita() {
-        const urlConfigurada = this.configService.get('CANCELAR_CITA_API_URL');
+        const urlConfigurada = this.parametros.obtener('CANCELAR_CITA_API_URL');
         if (urlConfigurada) {
             return urlConfigurada;
         }
-        const demoUrl = this.configService.get('DEMOGRAFICOS_API_URL', '');
+        const demoUrl = this.parametros.obtener('DEMOGRAFICOS_API_URL', '');
         if (demoUrl) {
             return demoUrl.replace('datosdemograficospaciente', 'cancelappointment');
         }
@@ -115,7 +118,7 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
     }
     async consultarAgendaPaciente(parametros) {
         const baseUrl = this.getEndpointAgenda();
-        const centroSanitario = this.configService.get('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
+        const centroSanitario = this.parametros.obtener('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
         const tipoDocSap = this.normalizarTipoDocumento(parametros.tipoDocumento);
         const numeroDocLimpio = parametros.numeroDocumento.trim();
         const params = new URLSearchParams({
@@ -124,9 +127,9 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
             NDocumento: numeroDocLimpio,
         });
         const urlCompleta = `${baseUrl}?${params.toString()}`;
-        const timeoutMs = this.configService.get('CITAS_TIMEOUT_MS', 15000);
-        const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER');
-        const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS');
+        const timeoutMs = this.parametros.obtener('CITAS_TIMEOUT_MS', 15000);
+        const authUser = this.parametros.obtener('DEMOGRAFICOS_AUTH_USER');
+        const authPass = this.parametros.obtener('DEMOGRAFICOS_AUTH_PASS');
         if (!authUser || !authPass) {
             this.logger.error('❌ DEMOGRAFICOS_AUTH_USER / DEMOGRAFICOS_AUTH_PASS no están configurados en el .env');
             throw new common_1.ServiceUnavailableException('El servicio de citas no está disponible en este momento.');
@@ -173,16 +176,16 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
         const baseUrl = this.getEndpointCancelarCita();
         const idCitaLimpio = String(parametros.idCita).trim();
         const idMotivo = parametros.idMotivo || 'M11';
-        const limiteHoras = parametros.limiteHoras ?? this.configService.get('CITAS_CANCELAR_LIMITE_HORAS', 24);
+        const limiteHoras = parametros.limiteHoras ?? this.parametros.obtener('CITAS_CANCELAR_LIMITE_HORAS', 24);
         const params = new URLSearchParams({
             IdCita: idCitaLimpio,
             IdMotivo: idMotivo,
             Limite_Horas: String(limiteHoras),
         });
         const urlCompleta = `${baseUrl}?${params.toString()}`;
-        const timeoutMs = this.configService.get('CITAS_TIMEOUT_MS', 15000);
-        const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER');
-        const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS');
+        const timeoutMs = this.parametros.obtener('CITAS_TIMEOUT_MS', 15000);
+        const authUser = this.parametros.obtener('DEMOGRAFICOS_AUTH_USER');
+        const authPass = this.parametros.obtener('DEMOGRAFICOS_AUTH_PASS');
         if (!authUser || !authPass) {
             this.logger.error('❌ DEMOGRAFICOS_AUTH_USER / DEMOGRAFICOS_AUTH_PASS no están configurados en el .env');
             throw new common_1.ServiceUnavailableException('El servicio de citas no está disponible en este momento.');
@@ -282,6 +285,7 @@ let IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = class 
 exports.IntegracionCitasHospitalService = IntegracionCitasHospitalService;
 exports.IntegracionCitasHospitalService = IntegracionCitasHospitalService = IntegracionCitasHospitalService_1 = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [config_1.ConfigService])
+    __metadata("design:paramtypes", [config_1.ConfigService,
+        parametros_integracion_service_1.ParametrosIntegracionService])
 ], IntegracionCitasHospitalService);
 //# sourceMappingURL=integracion-citas-hospital.service.js.map

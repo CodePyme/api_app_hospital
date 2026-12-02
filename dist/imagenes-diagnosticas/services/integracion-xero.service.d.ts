@@ -1,3 +1,4 @@
+import { ParametrosIntegracionService } from '../../parametros-integracion/parametros-integracion.service';
 import { ConfigService } from '@nestjs/config';
 export interface SolicitudTicketXero {
     identificadorPaciente: string;
@@ -10,12 +11,13 @@ export interface ResultadoVisorXero {
 }
 export declare class IntegracionXeroService {
     private readonly configService;
+    private readonly parametros;
     private readonly logger;
     private static readonly PATRON_TICKET_VALIDO;
     private static readonly PATRON_NUMERO_DOCUMENTO;
     private static readonly PATRON_TIPO_DOCUMENTO;
     private static readonly PATRON_NUMERO_ACCESO;
-    constructor(configService: ConfigService);
+    constructor(configService: ConfigService, parametros: ParametrosIntegracionService);
     private obtenerVariableObligatoria;
     private obtenerVariable;
     private obtenerDuracionTicket;

@@ -1,3 +1,4 @@
+import { ParametrosIntegracionService } from '../../parametros-integracion/parametros-integracion.service';
 import { ConfigService } from '@nestjs/config';
 export interface DatosDemograficosPaciente {
     numeroPaciente?: string;
@@ -21,8 +22,9 @@ export interface DatosDemograficosPaciente {
 }
 export declare class IntegracionHospitalService {
     private readonly configService;
+    private readonly parametros;
     private readonly logger;
-    constructor(configService: ConfigService);
+    constructor(configService: ConfigService, parametros: ParametrosIntegracionService);
     private normalizarTipoDocumento;
     normalizarFecha(fecha: string): string;
     private getEndpointDemograficos;

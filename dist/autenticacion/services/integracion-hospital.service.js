@@ -11,13 +11,16 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var IntegracionHospitalService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.IntegracionHospitalService = void 0;
+const parametros_integracion_service_1 = require("../../parametros-integracion/parametros-integracion.service");
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 let IntegracionHospitalService = IntegracionHospitalService_1 = class IntegracionHospitalService {
     configService;
+    parametros;
     logger = new common_1.Logger(IntegracionHospitalService_1.name);
-    constructor(configService) {
+    constructor(configService, parametros) {
         this.configService = configService;
+        this.parametros = parametros;
     }
     normalizarTipoDocumento(tipoDoc) {
         if (!tipoDoc)
@@ -89,7 +92,7 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
         return limpia;
     }
     getEndpointDemograficos() {
-        const urlConfigurada = this.configService.get('DEMOGRAFICOS_API_URL');
+        const urlConfigurada = this.parametros.obtener('DEMOGRAFICOS_API_URL');
         if (urlConfigurada) {
             return urlConfigurada;
         }
@@ -110,7 +113,7 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
     }
     async consultarDatosDemograficos(parametros) {
         const baseUrl = this.getEndpointDemograficos();
-        const centroSanitario = this.configService.get('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
+        const centroSanitario = this.parametros.obtener('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
         const tipoDocSap = this.normalizarTipoDocumento(parametros.tipoDocumento);
         const numeroDocLimpio = parametros.numeroDocumento.trim();
         const params = new URLSearchParams({
@@ -119,9 +122,9 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
             Numero_documento: numeroDocLimpio,
         });
         const urlCompleta = `${baseUrl}?${params.toString()}`;
-        const timeoutMs = this.configService.get('DEMOGRAFICOS_TIMEOUT_MS', 10000);
-        const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER');
-        const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS');
+        const timeoutMs = this.parametros.obtener('DEMOGRAFICOS_TIMEOUT_MS', 10000);
+        const authUser = this.parametros.obtener('DEMOGRAFICOS_AUTH_USER');
+        const authPass = this.parametros.obtener('DEMOGRAFICOS_AUTH_PASS');
         this.logger.log(`🏥 [GET SAP PO] Consultando demográficos en: ${urlCompleta.split('?')[0]}`);
         try {
             const headers = {
@@ -182,16 +185,16 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
     }
     async consultarPorEpisodio(parametros) {
         const baseUrl = this.getEndpointDemograficos();
-        const centroSanitario = parametros.centroSanitario || this.configService.get('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
+        const centroSanitario = parametros.centroSanitario || this.parametros.obtener('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
         const episodioLimpio = String(parametros.episodio).trim();
         const params = new URLSearchParams({
             Centro_Sanitario: centroSanitario,
             Episodio: episodioLimpio,
         });
         const urlCompleta = `${baseUrl}?${params.toString()}`;
-        const timeoutMs = this.configService.get('DEMOGRAFICOS_TIMEOUT_MS', 15000);
-        const authUser = this.configService.get('DEMOGRAFICOS_AUTH_USER');
-        const authPass = this.configService.get('DEMOGRAFICOS_AUTH_PASS');
+        const timeoutMs = this.parametros.obtener('DEMOGRAFICOS_TIMEOUT_MS', 15000);
+        const authUser = this.parametros.obtener('DEMOGRAFICOS_AUTH_USER');
+        const authPass = this.parametros.obtener('DEMOGRAFICOS_AUTH_PASS');
         try {
             const headers = {
                 Accept: 'application/json',
@@ -327,6 +330,7 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
 exports.IntegracionHospitalService = IntegracionHospitalService;
 exports.IntegracionHospitalService = IntegracionHospitalService = IntegracionHospitalService_1 = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [config_1.ConfigService])
+    __metadata("design:paramtypes", [config_1.ConfigService,
+        parametros_integracion_service_1.ParametrosIntegracionService])
 ], IntegracionHospitalService);
 //# sourceMappingURL=integracion-hospital.service.js.map

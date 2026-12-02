@@ -14,6 +14,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 var ResultadosService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ResultadosService = void 0;
+const parametros_integracion_service_1 = require("../parametros-integracion/parametros-integracion.service");
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const core_1 = require("@nestjs/core");
@@ -22,6 +23,7 @@ let ResultadosService = class ResultadosService {
     static { ResultadosService_1 = this; }
     request;
     configService;
+    parametros;
     logger = new common_1.Logger(ResultadosService_1.name);
     static MENSAJE_CONFIDENCIAL = 'EL RESULTADO ESTÁ LISTO PERO DEBE RECLAMARSE DE FORMA PRESENCIAL EN LA INSTITUCIÓN';
     static PATRONES_CONFIDENCIALES = [
@@ -43,13 +45,17 @@ let ResultadosService = class ResultadosService {
             return false;
         return ResultadosService_1.PATRONES_CONFIDENCIALES.some((reg) => reg.test(texto));
     }
-    static tokenCache = null;
-    constructor(request, configService) {
+    static tokensPorCredencial = new Map();
+    get llaveCacheToken() {
+        return `${this.baseApiUrl}|${this.login}`;
+    }
+    constructor(request, configService, parametros) {
         this.request = request;
         this.configService = configService;
+        this.parametros = parametros;
     }
     get baseApiUrl() {
-        const url = this.configService.get('LABCORE_API_URL');
+        const url = this.parametros.obtener('LABCORE_API_URL');
         if (!url) {
             this.logger.error('❌ La variable LABCORE_API_URL no está configurada en el archivo .env');
             throw new common_1.BadRequestException('El servicio de laboratorios no está configurado (LABCORE_API_URL faltante en .env).');
@@ -57,7 +63,7 @@ let ResultadosService = class ResultadosService {
         return url.trim().replace(/\/+$/, '');
     }
     get login() {
-        const login = this.configService.get('LABCORE_LOGIN');
+        const login = this.parametros.obtener('LABCORE_LOGIN');
         if (!login) {
             this.logger.error('❌ La variable LABCORE_LOGIN no está configurada en el archivo .env');
             throw new common_1.BadRequestException('Credenciales de laboratorios no configuradas (LABCORE_LOGIN faltante en .env).');
@@ -65,7 +71,7 @@ let ResultadosService = class ResultadosService {
         return login.trim();
     }
     get password() {
-        const pass = this.configService.get('LABCORE_PASSWORD');
+        const pass = this.parametros.obtener('LABCORE_PASSWORD');
         if (!pass) {
             this.logger.error('❌ La variable LABCORE_PASSWORD no está configurada en el archivo .env');
             throw new common_1.BadRequestException('Credenciales de laboratorios no configuradas (LABCORE_PASSWORD faltante en .env).');
@@ -73,17 +79,14 @@ let ResultadosService = class ResultadosService {
         return pass.trim();
     }
     get timeoutMs() {
-        const val = this.configService.get('LABCORE_TIMEOUT_MS');
+        const val = this.parametros.obtener('LABCORE_TIMEOUT_MS');
         return val ? parseInt(String(val), 10) : 10000;
     }
     async autenticar() {
         const ahora = Date.now();
-        if (ResultadosService_1.tokenCache &&
-            ResultadosService_1.tokenCache.expiraEn > ahora) {
-            return {
-                authKey: ResultadosService_1.tokenCache.authKey,
-                cookie: ResultadosService_1.tokenCache.cookie,
-            };
+        const tokenGuardado = ResultadosService_1.tokensPorCredencial.get(this.llaveCacheToken);
+        if (tokenGuardado && tokenGuardado.expiraEn > ahora) {
+            return { authKey: tokenGuardado.authKey, cookie: tokenGuardado.cookie };
         }
         const url = `${this.baseApiUrl}/Authenticate`;
         this.logger.log(`🔑 Autenticando con Labcore API en ${url}`);
@@ -120,11 +123,11 @@ let ResultadosService = class ResultadosService {
             if (!authKey) {
                 throw new common_1.BadRequestException('El servicio de laboratorios no retornó una clave de autenticación válida.');
             }
-            ResultadosService_1.tokenCache = {
+            ResultadosService_1.tokensPorCredencial.set(this.llaveCacheToken, {
                 authKey,
                 cookie,
                 expiraEn: ahora + 8 * 60 * 1000,
-            };
+            });
             this.logger.log('✅ Autenticación exitosa con Labcore API');
             return { authKey, cookie };
         }
@@ -263,7 +266,7 @@ let ResultadosService = class ResultadosService {
         }
         const headers = await this.obtenerHeadersPeticion();
         const url = `${this.baseApiUrl}/OrderDetail`;
-        const codeReporte = this.configService.get('LABCORE_REPORT_CODE') || 'RP001';
+        const codeReporte = this.parametros.obtener('LABCORE_REPORT_CODE') || 'RP001';
         const bodyPeticion = {
             ClientCode: clientCode || '',
             Orders: [internalNumber],
@@ -461,6 +464,7 @@ exports.ResultadosService = ResultadosService;
 exports.ResultadosService = ResultadosService = ResultadosService_1 = __decorate([
     (0, common_1.Injectable)({ scope: common_1.Scope.REQUEST }),
     __param(0, (0, common_1.Inject)(core_1.REQUEST)),
-    __metadata("design:paramtypes", [Object, config_1.ConfigService])
+    __metadata("design:paramtypes", [Object, config_1.ConfigService,
+        parametros_integracion_service_1.ParametrosIntegracionService])
 ], ResultadosService);
 //# sourceMappingURL=resultados.service.js.map

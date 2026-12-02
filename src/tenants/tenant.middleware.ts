@@ -8,6 +8,7 @@ import {
 import { Request, Response, NextFunction } from 'express';
 import { TenantService } from './tenant.service';
 import { TenantConnectionManager } from './tenant-connection.manager';
+import { ParametrosCacheService } from '../parametros-integracion/parametros-cache.service';
 import { DataSource } from 'typeorm';
 
 // Extensión de la interfaz Request de Express para incluir datos del tenant
@@ -17,6 +18,8 @@ declare global {
       tenantDominio?: string;
       tenantConexion?: DataSource;
       tenant?: any;
+      /** Parámetros de integración guardados en la BD del tenant (ya descifrados). */
+      parametrosIntegracion?: Record<string, string>;
     }
   }
 }
@@ -28,6 +31,7 @@ export class TenantMiddleware implements NestMiddleware {
   constructor(
     private readonly tenantService: TenantService,
     private readonly connectionManager: TenantConnectionManager,
+    private readonly parametrosCache: ParametrosCacheService,
   ) {}
 
   async use(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -76,6 +80,8 @@ export class TenantMiddleware implements NestMiddleware {
     req.tenantDominio = dominio;
     req.tenantConexion = conexion;
     req.tenant = tenant;
+    // Parámetros de las integraciones de esta clínica (caché de 60 s); si no hay, se usa el .env
+    req.parametrosIntegracion = await this.parametrosCache.obtener(tenant.id, conexion);
 
     next();
   }
