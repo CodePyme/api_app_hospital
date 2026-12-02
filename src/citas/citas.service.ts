@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Inject,
   Scope,
   Logger,
@@ -95,7 +96,17 @@ export class CitasService {
   }
 
   /**
-   * Cancela una cita médica en SAP PO y registra la auditoría completa en la BD del tenant
+   * Cancela una cita médica en SAP PO y registra la auditoría completa en la BD del tenant.
+   * Solo se puede cancelar una cita que esté en la agenda del paciente autenticado.
+   *
+   * @param dto Cita y motivo de cancelación.
+   * @param usuario Usuario autenticado (req.user).
+   * @param ipUsuario IP de origen para la auditoría.
+   * @param userAgent Navegador de origen para la auditoría.
+   * @returns Registro de auditoría de la cancelación.
+   * @author calvarez
+   * @modified calvarez 2026-12-01 - Se valida que la cita pertenezca al paciente antes de cancelarla
+   *   en SAP (IDOR: se podían cancelar citas de cualquier paciente).
    */
   async cancelarCitaPaciente(
     dto: CancelarCitaDto,
@@ -123,7 +134,26 @@ export class CitasService {
       }
     }
 
-    this.logger.log(`🚫 Cancelando cita SAP ${dto.idCita} para paciente: ${numeroDocumento}`);
+    if (!numeroDocumento) {
+      throw new ForbiddenException('No se encontró la identificación del paciente asociado a esta cuenta.');
+    }
+
+    // Seguridad: la cita debe estar en la agenda del propio paciente (consultada en SAP con el
+    // documento de la sesión, nunca con datos del cliente). Si SAP no responde, se rechaza.
+    const agendaPaciente = await this.integracionCitasService.consultarAgendaPaciente({
+      tipoDocumento: tipoDocumento || 'CC',
+      numeroDocumento,
+    });
+    const idCitaSolicitada = String(dto.idCita).trim();
+    const esCitaPropia = (agendaPaciente.citas ?? []).some(
+      (cita) => String(cita.idCita).trim() === idCitaSolicitada,
+    );
+    if (!esCitaPropia) {
+      this.logger.warn(`🚫 Intento de cancelar una cita ajena (${idCitaSolicitada}) por el usuario ${usuario?.id}`);
+      throw new ForbiddenException('La cita no pertenece al paciente autenticado.');
+    }
+
+    this.logger.log(`🚫 Cancelando cita SAP ${idCitaSolicitada} del usuario ${usuario?.id}`);
 
     // 1. Consumir API de cancelación en SAP PO
     const resSap = await this.integracionCitasService.cancelarCitaSAP({
