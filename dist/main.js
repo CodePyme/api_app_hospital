@@ -20,6 +20,12 @@ function obtenerOrigenesPermitidos() {
     }
     return true;
 }
+function aplicarCabecerasSeguridadAdicionales(_peticion, respuesta, siguiente) {
+    respuesta.setHeader('Cache-Control', 'no-store, max-age=0');
+    respuesta.setHeader('Pragma', 'no-cache');
+    respuesta.setHeader('Permissions-Policy', 'geolocation=(), camera=(), microphone=(), payment=(), usb=()');
+    siguiente();
+}
 async function iniciarAplicacion() {
     logger.log('🔍 Diagnóstico de configuración (solo presencia, no valores):');
     logger.log(`   DB_HOST     : ${process.env.DB_HOST ? 'configurado' : 'no definido'}`);
@@ -38,7 +44,8 @@ async function iniciarAplicacion() {
     if (!(0, entorno_util_1.esEntornoDesarrollo)() && process.env.DB_SINCRONIZAR === 'true') {
         logger.warn('⚠️ DB_SINCRONIZAR=true fuera de desarrollo: TypeORM puede alterar o borrar columnas en producción. Use migraciones.');
     }
-    aplicacion.use((0, helmet_1.default)());
+    aplicacion.use((0, helmet_1.default)({ crossOriginEmbedderPolicy: true }));
+    aplicacion.use(aplicarCabecerasSeguridadAdicionales);
     const origenesPermitidos = obtenerOrigenesPermitidos();
     aplicacion.use((req, res, next) => {
         const origin = req.headers.origin;
