@@ -5,6 +5,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import { Usuario } from '../entities/usuario.entity';
 import { calcularPermisosConsolidados } from '../../permisos/permisos.utils';
+import { esSuperAdminPlataforma } from '../../common/utils/super-admin.util';
 
 interface CargaJwt {
   sub: string;
@@ -50,11 +51,14 @@ export class EstrategiaJwt extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Token inválido o usuario no encontrado');
     }
 
-    const permisos = calcularPermisosConsolidados(usuario);
+    // Super admin = correo reservado + sesión en el tenant de la plataforma
+    const esSuperAdmin = esSuperAdminPlataforma(usuario.correoElectronico, req.tenant);
+    const permisos = calcularPermisosConsolidados(usuario, esSuperAdmin);
 
     return {
       ...usuario,
       permisos,
+      esSuperAdmin,
       pacienteId: cargaJwt.pacienteId,
       tipoDocumento: cargaJwt.tipoDocumento,
       numeroDocumento: cargaJwt.numeroDocumento,

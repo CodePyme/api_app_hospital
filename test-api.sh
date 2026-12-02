@@ -1,9 +1,16 @@
 #!/bin/bash
+# Credenciales por variables de entorno: nunca escribir contraseñas en este archivo.
+#   PRUEBA_CORREO=... PRUEBA_CONTRASENA=... ./test-api.sh
+: "${PRUEBA_CORREO:?Defina PRUEBA_CORREO}"
+: "${PRUEBA_CONTRASENA:?Defina PRUEBA_CONTRASENA}"
 echo "Logging in..."
 RESPONSE=$(curl -s -X POST http://localhost:3000/api/v1/autenticacion/iniciar-sesion \
   -H "Content-Type: application/json" \
   -H "X-Tenant-Domain: localhost" \
-  -d '{"correoElectronico":"admin@codepyme.com", "contrasena":"admin123"}')
+  --data-binary @- <<JSON
+{"correoElectronico":"${PRUEBA_CORREO}","contrasena":"${PRUEBA_CONTRASENA}"}
+JSON
+)
 
 TOKEN=$(echo $RESPONSE | grep -o '"token":"[^"]*' | grep -o '[^"]*$')
 echo "Token: $TOKEN"

@@ -16,7 +16,6 @@ import { Usuario, RolUsuario } from './entities/usuario.entity';
 import { CodigoOtp } from './entities/codigo-otp.entity';
 import { Paciente, EstadoPaciente, GeneroPaciente } from '../pacientes/entities/paciente.entity';
 import { IniciarSesionDto } from './dto/iniciar-sesion.dto';
-import { RegistrarUsuarioDto } from './dto/registrar-usuario.dto';
 import { ConfigService } from '@nestjs/config';
 import { SolicitarOtpDto } from './dto/solicitar-otp.dto';
 import { VerificarOtpDto } from './dto/verificar-otp.dto';
@@ -24,6 +23,7 @@ import { RespuestaApi } from '../common/interfaces/respuesta-api.interface';
 import { CorreoService } from './services/correo.service';
 import { IntegracionHospitalService } from './services/integracion-hospital.service';
 import { calcularPermisosConsolidados } from '../permisos/permisos.utils';
+import { esSuperAdminPlataforma } from '../common/utils/super-admin.util';
 
 @Injectable({ scope: Scope.REQUEST })
 export class AutenticacionService {
@@ -346,7 +346,8 @@ export class AutenticacionService {
 
     const token = await this.servicioJwt.signAsync(cargaJwt);
     const { contrasena: _contrasena, ...usuarioSinContrasena } = usuario;
-    const permisosUsuario = calcularPermisosConsolidados(usuario);
+    const esSuperAdmin = esSuperAdminPlataforma(usuario.correoElectronico, this.request.tenant);
+    const permisosUsuario = calcularPermisosConsolidados(usuario, esSuperAdmin);
 
     return {
       exito: true,
@@ -356,45 +357,13 @@ export class AutenticacionService {
         usuario: {
           ...usuarioSinContrasena,
           permisos: permisosUsuario,
+          esSuperAdmin,
         } as any,
         paciente,
       },
     };
   }
 
-  async registrarUsuario(
-    registrarUsuarioDto: RegistrarUsuarioDto,
-  ): Promise<RespuestaApi<Omit<Usuario, 'contrasena'>>> {
-    const usuarioExistente = await this.repositorioUsuario.findOne({
-      where: { correoElectronico: registrarUsuarioDto.correoElectronico },
-    });
-
-    if (usuarioExistente) {
-      throw new ConflictException(
-        `Ya existe un usuario con el correo ${registrarUsuarioDto.correoElectronico}`,
-      );
-    }
-
-    const contrasenaHasheada = await bcrypt.hash(
-      registrarUsuarioDto.contrasena,
-      this.RONDAS_HASH,
-    );
-
-    const nuevoUsuario = this.repositorioUsuario.create({
-      ...registrarUsuarioDto,
-      contrasena: contrasenaHasheada,
-      rol: RolUsuario.PACIENTE,
-    });
-
-    const usuarioGuardado = await this.repositorioUsuario.save(nuevoUsuario);
-    const { contrasena: _contrasena, ...usuarioSinContrasena } = usuarioGuardado;
-
-    return {
-      exito: true,
-      mensaje: 'Usuario registrado exitosamente',
-      datos: usuarioSinContrasena as Omit<Usuario, 'contrasena'>,
-    };
-  }
 
   async iniciarSesion(
     iniciarSesionDto: IniciarSesionDto,
@@ -417,7 +386,8 @@ export class AutenticacionService {
       throw new UnauthorizedException('Credenciales incorrectas');
     }
 
-    const permisosUsuario = calcularPermisosConsolidados(usuario);
+    const esSuperAdmin = esSuperAdminPlataforma(usuario.correoElectronico, this.request.tenant);
+    const permisosUsuario = calcularPermisosConsolidados(usuario, esSuperAdmin);
 
     const cargaJwt = {
       sub: usuario.id,
@@ -436,16 +406,20 @@ export class AutenticacionService {
         usuario: {
           ...usuarioSinContrasena,
           permisos: permisosUsuario,
+          esSuperAdmin,
         },
       },
     };
   }
 
-  async obtenerPerfilUsuario(usuario: Usuario & { permisos?: string[] }): Promise<RespuestaApi<any>> {
+  async obtenerPerfilUsuario(
+    usuario: Usuario & { permisos?: string[]; esSuperAdmin?: boolean },
+  ): Promise<RespuestaApi<any>> {
     const { contrasena: _contrasena, ...perfilUsuario } = usuario;
+    const esSuperAdmin = usuario.esSuperAdmin === true;
     const permisosUsuario = Array.isArray(usuario.permisos)
       ? usuario.permisos
-      : calcularPermisosConsolidados(usuario);
+      : calcularPermisosConsolidados(usuario, esSuperAdmin);
 
     return {
       exito: true,
@@ -453,6 +427,7 @@ export class AutenticacionService {
       datos: {
         ...perfilUsuario,
         permisos: permisosUsuario,
+        esSuperAdmin,
       },
     };
   }

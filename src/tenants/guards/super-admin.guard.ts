@@ -6,13 +6,15 @@ import {
 } from '@nestjs/common';
 
 /**
- * Guard que restringe el acceso exclusivamente al super-administrador del sistema.
- * Solo la cuenta admin@codepyme.com puede acceder a las rutas protegidas por este guard.
+ * Guard que restringe el acceso exclusivamente al super-administrador de la plataforma.
+ * El flag esSuperAdmin lo calcula la estrategia JWT (correo reservado + tenant plataforma).
+ *
+ * @author Cristian
+ * @modified calvarez 2026-12-01 - Ya no se identifica solo por correo: con el correo en cualquier
+ *   tenant se tomaba el control de todos los tenants.
  */
 @Injectable()
 export class SuperAdminGuard implements CanActivate {
-  private readonly CORREO_SUPER_ADMIN = 'admin@codepyme.com';
-
   canActivate(context: ExecutionContext): boolean {
     const solicitud = context.switchToHttp().getRequest();
     const usuario = solicitud.user;
@@ -21,7 +23,7 @@ export class SuperAdminGuard implements CanActivate {
       throw new ForbiddenException('Acceso denegado: se requiere autenticación');
     }
 
-    if (usuario.correoElectronico !== this.CORREO_SUPER_ADMIN) {
+    if (usuario.esSuperAdmin !== true) {
       throw new ForbiddenException(
         'Acceso denegado: solo el super administrador puede gestionar los tenants',
       );
