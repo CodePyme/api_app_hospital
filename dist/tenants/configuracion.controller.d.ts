@@ -1,4 +1,5 @@
 import { TenantService } from './tenant.service';
+import { ActualizarConfiguracionDto } from './dto/actualizar-configuracion.dto';
 export declare class ConfiguracionController {
     private readonly tenantService;
     constructor(tenantService: TenantService);
@@ -12,16 +13,7 @@ export declare class ConfiguracionController {
             colorSecundario: any;
         };
     }>;
-    actualizarConfiguracion(req: any, body: {
-        nombreEntidad?: string;
-        logoUrl?: string;
-        colorPrimario?: string;
-        colorSecundario?: string;
-    }): Promise<{
-        exito: boolean;
-        mensaje: string;
-        datos?: undefined;
-    } | {
+    actualizarConfiguracion(req: any, dto: ActualizarConfiguracionDto): Promise<{
         exito: boolean;
         mensaje: string;
         datos: {

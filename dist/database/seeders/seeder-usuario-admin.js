@@ -56,7 +56,7 @@ let SeederUsuarioAdmin = SeederUsuarioAdmin_1 = class SeederUsuarioAdmin {
     configService;
     logger = new common_1.Logger(SeederUsuarioAdmin_1.name);
     CORREO_ADMIN = 'admin@codepyme.com';
-    RONDAS_HASH = 10;
+    RONDAS_HASH = 12;
     constructor(tenantService, connectionManager, configService) {
         this.tenantService = tenantService;
         this.connectionManager = connectionManager;

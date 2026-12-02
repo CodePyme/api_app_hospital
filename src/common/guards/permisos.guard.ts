@@ -6,12 +6,9 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PERMISOS_KEY } from '../decorators/permisos.decorator';
-import { RolUsuario } from '../../autenticacion/entities/usuario.entity';
 
 @Injectable()
 export class PermisosGuard implements CanActivate {
-  private readonly CORREO_SUPER_ADMIN = 'admin@codepyme.com';
-
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
@@ -30,11 +27,6 @@ export class PermisosGuard implements CanActivate {
       throw new ForbiddenException('No tienes permisos para acceder a este recurso.');
     }
 
-    // Super admin tiene acceso total a todos los módulos
-    if (user.correoElectronico === this.CORREO_SUPER_ADMIN) {
-      return true;
-    }
-
     // Permisos asignados al usuario (directos + rol)
     const permisosUsuario: string[] = Array.isArray(user.permisos) ? user.permisos : [];
 
@@ -46,12 +38,9 @@ export class PermisosGuard implements CanActivate {
     // Comprobar si el usuario tiene al menos uno de los permisos requeridos
     const tienePermiso = permisosRequeridos.some((p) => permisosUsuario.includes(p));
 
+    // Sin excepciones por correo ni por enum de rol: el acceso sale solo de los permisos
+    // calculados en el servidor (el super admin recibe '*' en la estrategia JWT).
     if (!tienePermiso) {
-      // Como fallback para administradores clásicos si aún no han migrado sus permisos en BD
-      if (user.rol === RolUsuario.ADMINISTRADOR) {
-        return true;
-      }
-
       throw new ForbiddenException(
         `Permiso denegado. Se requiere alguno de los siguientes permisos: ${permisosRequeridos.join(', ')}`,
       );

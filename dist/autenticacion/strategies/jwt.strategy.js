@@ -16,6 +16,7 @@ const config_1 = require("@nestjs/config");
 const passport_jwt_1 = require("passport-jwt");
 const usuario_entity_1 = require("../entities/usuario.entity");
 const permisos_utils_1 = require("../../permisos/permisos.utils");
+const super_admin_util_1 = require("../../common/utils/super-admin.util");
 let EstrategiaJwt = class EstrategiaJwt extends (0, passport_1.PassportStrategy)(passport_jwt_1.Strategy) {
     constructor(configService) {
         const secreto = configService.get('JWT_SECRETO');
@@ -33,6 +34,9 @@ let EstrategiaJwt = class EstrategiaJwt extends (0, passport_1.PassportStrategy)
         if (!req.tenantConexion) {
             throw new common_1.UnauthorizedException('Tenant no configurado para la petición');
         }
+        if (!cargaJwt.tenant || cargaJwt.tenant !== req.tenant?.id) {
+            throw new common_1.UnauthorizedException('La sesión no corresponde a esta entidad. Inicia sesión nuevamente.');
+        }
         const repositorioUsuario = req.tenantConexion.getRepository(usuario_entity_1.Usuario);
         const usuario = await repositorioUsuario.findOne({
             where: { id: cargaJwt.sub, activo: true },
@@ -41,10 +45,12 @@ let EstrategiaJwt = class EstrategiaJwt extends (0, passport_1.PassportStrategy)
         if (!usuario) {
             throw new common_1.UnauthorizedException('Token inválido o usuario no encontrado');
         }
-        const permisos = (0, permisos_utils_1.calcularPermisosConsolidados)(usuario);
+        const esSuperAdmin = (0, super_admin_util_1.esSuperAdminPlataforma)(usuario.correoElectronico, req.tenant);
+        const permisos = (0, permisos_utils_1.calcularPermisosConsolidados)(usuario, esSuperAdmin);
         return {
             ...usuario,
             permisos,
+            esSuperAdmin,
             pacienteId: cargaJwt.pacienteId,
             tipoDocumento: cargaJwt.tipoDocumento,
             numeroDocumento: cargaJwt.numeroDocumento,

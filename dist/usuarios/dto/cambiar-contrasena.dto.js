@@ -18,7 +18,9 @@ exports.CambiarContrasenaDto = CambiarContrasenaDto;
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.MinLength)(6, { message: 'La nueva contraseña debe tener al menos 6 caracteres' }),
+    (0, class_validator_1.Matches)(/^(?=.*[A-Za-z])(?=.*\d).{10,}$/, {
+        message: 'La contraseña debe tener al menos 10 caracteres e incluir letras y números',
+    }),
     __metadata("design:type", String)
 ], CambiarContrasenaDto.prototype, "nuevaContrasena", void 0);
 //# sourceMappingURL=cambiar-contrasena.dto.js.map

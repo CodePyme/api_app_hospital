@@ -4,7 +4,8 @@ export declare enum RolUsuario {
     ADMINISTRADOR = "administrador",
     MEDICO = "medico",
     RECEPCIONISTA = "recepcionista",
-    PACIENTE = "paciente"
+    PACIENTE = "paciente",
+    PERSONALIZADO = "personalizado"
 }
 export declare class Usuario {
     id: string;

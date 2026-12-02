@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+const entorno_util_1 = require("./common/utils/entorno.util");
 const core_1 = require("@nestjs/core");
 const common_1 = require("@nestjs/common");
 const app_module_1 = require("./app.module");
@@ -13,9 +14,8 @@ function obtenerOrigenesPermitidos() {
     if (origenesEnv) {
         return origenesEnv.split(',').map((o) => o.trim()).filter(Boolean);
     }
-    const esProduccion = process.env.ENTORNO === 'production' || process.env.ENTORNO === 'prd';
-    if (esProduccion) {
-        logger.warn('⚠️ CORS_ORIGINS no está configurada en producción: se bloquean todos los orígenes cross-origin.');
+    if (!(0, entorno_util_1.esEntornoDesarrollo)()) {
+        logger.warn('⚠️ CORS_ORIGINS no está configurada: se bloquean todos los orígenes cross-origin.');
         return [];
     }
     return true;
@@ -30,6 +30,14 @@ async function iniciarAplicacion() {
     logger.log(`   ENTORNO     : ${process.env.ENTORNO ?? '(no definido)'}`);
     logger.log(`   CORS_ORIGINS: ${process.env.CORS_ORIGINS ? 'configurado' : 'no definido'}`);
     const aplicacion = await core_1.NestFactory.create(app_module_1.AppModule);
+    const saltosProxy = parseInt(process.env.TRUST_PROXY_SALTOS ?? ((0, entorno_util_1.esEntornoDesarrollo)() ? '0' : '1'), 10);
+    if (Number.isFinite(saltosProxy) && saltosProxy > 0) {
+        aplicacion.set('trust proxy', saltosProxy);
+    }
+    logger.log(`   TRUST_PROXY : ${saltosProxy} salto(s)`);
+    if (!(0, entorno_util_1.esEntornoDesarrollo)() && process.env.DB_SINCRONIZAR === 'true') {
+        logger.warn('⚠️ DB_SINCRONIZAR=true fuera de desarrollo: TypeORM puede alterar o borrar columnas en producción. Use migraciones.');
+    }
     aplicacion.use((0, helmet_1.default)());
     const origenesPermitidos = obtenerOrigenesPermitidos();
     aplicacion.use((req, res, next) => {

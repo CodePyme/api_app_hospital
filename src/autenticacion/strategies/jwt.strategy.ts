@@ -5,9 +5,11 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
 import { Usuario } from '../entities/usuario.entity';
 import { calcularPermisosConsolidados } from '../../permisos/permisos.utils';
+import { esSuperAdminPlataforma } from '../../common/utils/super-admin.util';
 
 interface CargaJwt {
   sub: string;
+  tenant?: string;
   correoElectronico: string;
   rol: string;
   nombres?: string;
@@ -40,6 +42,12 @@ export class EstrategiaJwt extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Tenant no configurado para la petición');
     }
 
+    // El token debe haber sido emitido por el mismo tenant de la petición. Sin esto, la cabecera
+    // X-Tenant-Domain permitía usar un token de un tenant en otro con el mismo UUID de usuario.
+    if (!cargaJwt.tenant || cargaJwt.tenant !== req.tenant?.id) {
+      throw new UnauthorizedException('La sesión no corresponde a esta entidad. Inicia sesión nuevamente.');
+    }
+
     const repositorioUsuario = req.tenantConexion.getRepository(Usuario);
     const usuario = await repositorioUsuario.findOne({
       where: { id: cargaJwt.sub, activo: true },
@@ -50,11 +58,14 @@ export class EstrategiaJwt extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Token inválido o usuario no encontrado');
     }
 
-    const permisos = calcularPermisosConsolidados(usuario);
+    // Super admin = correo reservado + sesión en el tenant de la plataforma
+    const esSuperAdmin = esSuperAdminPlataforma(usuario.correoElectronico, req.tenant);
+    const permisos = calcularPermisosConsolidados(usuario, esSuperAdmin);
 
     return {
       ...usuario,
       permisos,
+      esSuperAdmin,
       pacienteId: cargaJwt.pacienteId,
       tipoDocumento: cargaJwt.tipoDocumento,
       numeroDocumento: cargaJwt.numeroDocumento,

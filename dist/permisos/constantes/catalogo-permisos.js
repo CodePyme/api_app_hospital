@@ -27,6 +27,12 @@ exports.CATALOGO_PERMISOS = [
         modulo: 'pacientes',
     },
     {
+        codigo: 'pacientes.eliminar',
+        nombre: 'Eliminar Pacientes',
+        descripcion: 'Permite eliminar registros de pacientes',
+        modulo: 'pacientes',
+    },
+    {
         codigo: 'citas.ver',
         nombre: 'Ver Citas',
         descripcion: 'Permite consultar citas médicas programadas y pasadas',
@@ -45,6 +51,18 @@ exports.CATALOGO_PERMISOS = [
         modulo: 'citas',
     },
     {
+        codigo: 'citas.gestionar',
+        nombre: 'Gestionar Citas de Pacientes',
+        descripcion: 'Permite al personal crear, consultar, modificar y cancelar citas de cualquier paciente',
+        modulo: 'citas',
+    },
+    {
+        codigo: 'citas.eliminar',
+        nombre: 'Eliminar Citas',
+        descripcion: 'Permite eliminar registros de citas',
+        modulo: 'citas',
+    },
+    {
         codigo: 'resultados.ver',
         nombre: 'Ver Resultados',
         descripcion: 'Permite consultar órdenes y exámenes de laboratorio e imagenología',
@@ -54,6 +72,12 @@ exports.CATALOGO_PERMISOS = [
         codigo: 'resultados.descargar',
         nombre: 'Descargar Resultados',
         descripcion: 'Permite descargar reportes y PDFs de resultados diagnósticos',
+        modulo: 'resultados',
+    },
+    {
+        codigo: 'resultados.consultar_pacientes',
+        nombre: 'Consultar Resultados de Pacientes',
+        descripcion: 'Permite al personal clínico consultar resultados de cualquier paciente (queda en auditoría)',
         modulo: 'resultados',
     },
     {

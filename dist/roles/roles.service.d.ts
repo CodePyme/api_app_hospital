@@ -6,6 +6,7 @@ import { RespuestaApi } from '../common/interfaces/respuesta-api.interface';
 export declare class RolesService {
     private readonly request;
     constructor(request: Request);
+    private validarPermisosOtorgables;
     private get repositorioRol();
     private get repositorioPermiso();
     obtenerTodos(): Promise<RespuestaApi<any[]>>;

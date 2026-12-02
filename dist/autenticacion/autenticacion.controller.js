@@ -17,7 +17,6 @@ const common_1 = require("@nestjs/common");
 const throttler_1 = require("@nestjs/throttler");
 const autenticacion_service_1 = require("./autenticacion.service");
 const iniciar_sesion_dto_1 = require("./dto/iniciar-sesion.dto");
-const registrar_usuario_dto_1 = require("./dto/registrar-usuario.dto");
 const solicitar_otp_dto_1 = require("./dto/solicitar-otp.dto");
 const verificar_otp_dto_1 = require("./dto/verificar-otp.dto");
 const jwt_autenticacion_guard_1 = require("../common/guards/jwt-autenticacion.guard");
@@ -33,9 +32,6 @@ let AutenticacionController = class AutenticacionController {
     }
     async verificarOtp(verificarOtpDto) {
         return this.autenticacionService.verificarOtp(verificarOtpDto);
-    }
-    async registrarUsuario(registrarUsuarioDto) {
-        return this.autenticacionService.registrarUsuario(registrarUsuarioDto);
     }
     async iniciarSesion(iniciarSesionDto) {
         return this.autenticacionService.iniciarSesion(iniciarSesionDto);
@@ -61,14 +57,6 @@ __decorate([
     __metadata("design:paramtypes", [verificar_otp_dto_1.VerificarOtpDto]),
     __metadata("design:returntype", Promise)
 ], AutenticacionController.prototype, "verificarOtp", null);
-__decorate([
-    (0, throttler_1.Throttle)({ default: { limit: 5, ttl: 60000 } }),
-    (0, common_1.Post)('registrar'),
-    __param(0, (0, common_1.Body)()),
-    __metadata("design:type", Function),
-    __metadata("design:paramtypes", [registrar_usuario_dto_1.RegistrarUsuarioDto]),
-    __metadata("design:returntype", Promise)
-], AutenticacionController.prototype, "registrarUsuario", null);
 __decorate([
     (0, throttler_1.Throttle)({ default: { limit: 5, ttl: 60000 } }),
     (0, common_1.Post)('iniciar-sesion'),

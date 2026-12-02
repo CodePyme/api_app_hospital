@@ -16,7 +16,10 @@ const PERMISOS_DEFAULT_PACIENTE = [
 const PERMISOS_DEFAULT_MEDICO = [
     'dashboard.ver',
     'pacientes.ver',
+    'pacientes.crear',
+    'pacientes.editar',
     'citas.ver',
+    'citas.gestionar',
     'resultados.ver',
     'resultados.descargar',
     'historia.ver',
@@ -30,11 +33,12 @@ const PERMISOS_DEFAULT_RECEPCIONISTA = [
     'pacientes.editar',
     'citas.ver',
     'citas.crear',
+    'citas.gestionar',
     'citas.cancelar',
 ];
-function calcularPermisosConsolidados(usuario) {
+function calcularPermisosConsolidados(usuario, esSuperAdmin = false) {
     const permisos = new Set();
-    if (usuario.correoElectronico === 'admin@codepyme.com') {
+    if (esSuperAdmin) {
         permisos.add('*');
         return Array.from(permisos);
     }
@@ -52,7 +56,7 @@ function calcularPermisosConsolidados(usuario) {
             }
         }
     }
-    if (permisos.size === 0) {
+    if (permisos.size === 0 && !usuario.rolId) {
         if (usuario.rol === usuario_entity_1.RolUsuario.ADMINISTRADOR) {
             permisos.add('*');
         }

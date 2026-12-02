@@ -23,6 +23,16 @@ let RolesService = class RolesService {
     constructor(request) {
         this.request = request;
     }
+    validarPermisosOtorgables(codigos) {
+        const permisosActor = this.request.user?.permisos;
+        const permisos = Array.isArray(permisosActor) ? permisosActor : [];
+        if (permisos.includes('*'))
+            return;
+        const noPermitidos = codigos.filter((codigo) => !permisos.includes(codigo));
+        if (noPermitidos.length > 0) {
+            throw new common_1.ForbiddenException(`No puedes otorgar permisos que no tienes: ${noPermitidos.join(', ')}`);
+        }
+    }
     get repositorioRol() {
         return this.request.tenantConexion.getRepository(rol_entity_1.Rol);
     }
@@ -81,6 +91,7 @@ let RolesService = class RolesService {
                 id: (0, typeorm_1.In)(crearRolDto.permisoIds),
             });
         }
+        this.validarPermisosOtorgables(permisos.map((p) => p.codigo));
         const nuevoRol = this.repositorioRol.create({
             codigo: codigoLimpio,
             nombre: crearRolDto.nombre.trim(),
@@ -103,6 +114,11 @@ let RolesService = class RolesService {
         });
         if (!rol) {
             throw new common_1.NotFoundException(`Rol con ID "${id}" no encontrado`);
+        }
+        this.validarPermisosOtorgables((rol.permisos ?? []).map((p) => p.codigo));
+        const rolIdActor = this.request.user?.rolId;
+        if (rolIdActor && rolIdActor === rol.id && actualizarRolDto.permisoIds !== undefined) {
+            throw new common_1.ForbiddenException('No puedes modificar los permisos de tu propio rol.');
         }
         if (actualizarRolDto.codigo) {
             const codigoLimpio = actualizarRolDto.codigo.trim().toLowerCase().replace(/\s+/g, '_');
@@ -134,6 +150,7 @@ let RolesService = class RolesService {
                 rol.permisos = await this.repositorioPermiso.findBy({
                     id: (0, typeorm_1.In)(actualizarRolDto.permisoIds),
                 });
+                this.validarPermisosOtorgables(rol.permisos.map((p) => p.codigo));
             }
             else {
                 rol.permisos = [];
