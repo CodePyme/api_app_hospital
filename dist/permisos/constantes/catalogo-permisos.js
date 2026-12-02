@@ -81,6 +81,12 @@ exports.CATALOGO_PERMISOS = [
         modulo: 'resultados',
     },
     {
+        codigo: 'imagenes.ver',
+        nombre: 'Ver Imágenes Diagnósticas',
+        descripcion: 'Permite abrir el visor Xero con los estudios de imágenes diagnósticas del paciente',
+        modulo: 'imagenes',
+    },
+    {
         codigo: 'historia.ver',
         nombre: 'Ver Historia Clínica',
         descripcion: 'Permite consultar el historial de atenciones clínicas',

@@ -14,6 +14,7 @@ import { ResultadosModule } from './resultados/resultados.module';
 import { PermisosModule } from './permisos/permisos.module';
 import { RolesModule } from './roles/roles.module';
 import { UsuariosModule } from './usuarios/usuarios.module';
+import { ImagenesDiagnosticasModule } from './imagenes-diagnosticas/imagenes-diagnosticas.module';
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { UsuariosModule } from './usuarios/usuarios.module';
     PermisosModule,
     RolesModule,
     UsuariosModule,
+    ImagenesDiagnosticasModule,
   ],
   controllers: [],
   providers: [

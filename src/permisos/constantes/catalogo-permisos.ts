@@ -94,6 +94,15 @@ export const CATALOGO_PERMISOS: DefinicionPermiso[] = [
     modulo: 'resultados',
   },
 
+  // Imágenes Diagnósticas (visor Agfa Xero)
+  {
+    codigo: 'imagenes.ver',
+    nombre: 'Ver Imágenes Diagnósticas',
+    descripcion:
+      'Permite abrir el visor Xero con los estudios de imágenes diagnósticas del paciente',
+    modulo: 'imagenes',
+  },
+
   // Historia Clínica
   {
     codigo: 'historia.ver',

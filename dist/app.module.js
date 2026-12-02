@@ -23,6 +23,7 @@ const resultados_module_1 = require("./resultados/resultados.module");
 const permisos_module_1 = require("./permisos/permisos.module");
 const roles_module_1 = require("./roles/roles.module");
 const usuarios_module_1 = require("./usuarios/usuarios.module");
+const imagenes_diagnosticas_module_1 = require("./imagenes-diagnosticas/imagenes-diagnosticas.module");
 let AppModule = class AppModule {
     configure(consumer) {
         consumer
@@ -71,6 +72,7 @@ exports.AppModule = AppModule = __decorate([
             permisos_module_1.PermisosModule,
             roles_module_1.RolesModule,
             usuarios_module_1.UsuariosModule,
+            imagenes_diagnosticas_module_1.ImagenesDiagnosticasModule,
         ],
         controllers: [],
         providers: [

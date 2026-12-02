@@ -77,6 +77,7 @@ let SeederRolesPermisos = SeederRolesPermisos_1 = class SeederRolesPermisos {
                                 'citas.cancelar',
                                 'resultados.ver',
                                 'resultados.descargar',
+                                'imagenes.ver',
                                 'historia.ver',
                                 'historia.descargar',
                                 'medicamentos.ver',
