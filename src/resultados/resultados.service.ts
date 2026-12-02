@@ -1,4 +1,11 @@
-import { Injectable, Logger, BadRequestException, ForbiddenException, Inject, Scope } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Scope,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { REQUEST } from '@nestjs/core';
 import type { Request, Response } from 'express';
@@ -34,11 +41,17 @@ export class ResultadosService {
 
   public static esConfidencial(texto: string): boolean {
     if (!texto) return false;
-    return ResultadosService.PATRONES_CONFIDENCIALES.some((reg) => reg.test(texto));
+    return ResultadosService.PATRONES_CONFIDENCIALES.some((reg) =>
+      reg.test(texto),
+    );
   }
 
   // Caché de token estático de clase para reutilizar en peticiones
-  private static tokenCache: { authKey: string; cookie: string; expiraEn: number } | null = null;
+  private static tokenCache: {
+    authKey: string;
+    cookie: string;
+    expiraEn: number;
+  } | null = null;
 
   constructor(
     @Inject(REQUEST) private readonly request: Request,
@@ -48,8 +61,12 @@ export class ResultadosService {
   private get baseApiUrl(): string {
     const url = this.configService.get<string>('LABCORE_API_URL');
     if (!url) {
-      this.logger.error('❌ La variable LABCORE_API_URL no está configurada en el archivo .env');
-      throw new BadRequestException('El servicio de laboratorios no está configurado (LABCORE_API_URL faltante en .env).');
+      this.logger.error(
+        '❌ La variable LABCORE_API_URL no está configurada en el archivo .env',
+      );
+      throw new BadRequestException(
+        'El servicio de laboratorios no está configurado (LABCORE_API_URL faltante en .env).',
+      );
     }
     return url.trim().replace(/\/+$/, '');
   }
@@ -57,8 +74,12 @@ export class ResultadosService {
   private get login(): string {
     const login = this.configService.get<string>('LABCORE_LOGIN');
     if (!login) {
-      this.logger.error('❌ La variable LABCORE_LOGIN no está configurada en el archivo .env');
-      throw new BadRequestException('Credenciales de laboratorios no configuradas (LABCORE_LOGIN faltante en .env).');
+      this.logger.error(
+        '❌ La variable LABCORE_LOGIN no está configurada en el archivo .env',
+      );
+      throw new BadRequestException(
+        'Credenciales de laboratorios no configuradas (LABCORE_LOGIN faltante en .env).',
+      );
     }
     return login.trim();
   }
@@ -66,8 +87,12 @@ export class ResultadosService {
   private get password(): string {
     const pass = this.configService.get<string>('LABCORE_PASSWORD');
     if (!pass) {
-      this.logger.error('❌ La variable LABCORE_PASSWORD no está configurada en el archivo .env');
-      throw new BadRequestException('Credenciales de laboratorios no configuradas (LABCORE_PASSWORD faltante en .env).');
+      this.logger.error(
+        '❌ La variable LABCORE_PASSWORD no está configurada en el archivo .env',
+      );
+      throw new BadRequestException(
+        'Credenciales de laboratorios no configuradas (LABCORE_PASSWORD faltante en .env).',
+      );
     }
     return pass.trim();
   }
@@ -82,7 +107,10 @@ export class ResultadosService {
    */
   async autenticar(): Promise<{ authKey: string; cookie: string }> {
     const ahora = Date.now();
-    if (ResultadosService.tokenCache && ResultadosService.tokenCache.expiraEn > ahora) {
+    if (
+      ResultadosService.tokenCache &&
+      ResultadosService.tokenCache.expiraEn > ahora
+    ) {
       return {
         authKey: ResultadosService.tokenCache.authKey,
         cookie: ResultadosService.tokenCache.cookie,
@@ -107,8 +135,12 @@ export class ResultadosService {
 
       if (!resp.ok) {
         const errorText = await resp.text().catch(() => '');
-        this.logger.error(`❌ Error autenticación Labcore HTTP ${resp.status}: ${errorText}`);
-        throw new BadRequestException(`Error de autenticación con el servicio de laboratorios (HTTP ${resp.status})`);
+        this.logger.error(
+          `❌ Error autenticación Labcore HTTP ${resp.status}: ${errorText}`,
+        );
+        throw new BadRequestException(
+          `Error de autenticación con el servicio de laboratorios (HTTP ${resp.status})`,
+        );
       }
 
       const datos = await resp.json();
@@ -127,7 +159,9 @@ export class ResultadosService {
       }
 
       if (!authKey) {
-        throw new BadRequestException('El servicio de laboratorios no retornó una clave de autenticación válida.');
+        throw new BadRequestException(
+          'El servicio de laboratorios no retornó una clave de autenticación válida.',
+        );
       }
 
       // Guardar en caché por 8 minutos (el token suele durar 10 min)
@@ -141,8 +175,12 @@ export class ResultadosService {
       return { authKey, cookie };
     } catch (err: any) {
       if (err instanceof BadRequestException) throw err;
-      this.logger.error(`❌ Excepción al autenticar en Labcore: ${err.message}`);
-      throw new BadRequestException(`No fue posible conectar con el servicio de laboratorio: ${err.message}`);
+      this.logger.error(
+        `❌ Excepción al autenticar en Labcore: ${err.message}`,
+      );
+      throw new BadRequestException(
+        `No fue posible conectar con el servicio de laboratorio: ${err.message}`,
+      );
     }
   }
 
@@ -153,7 +191,9 @@ export class ResultadosService {
     const { authKey, cookie } = await this.autenticar();
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      Authorization: authKey.startsWith('Bearer ') ? authKey : `Bearer ${authKey}`,
+      Authorization: authKey.startsWith('Bearer ')
+        ? authKey
+        : `Bearer ${authKey}`,
     };
     if (cookie) {
       headers['Cookie'] = cookie;
@@ -166,12 +206,14 @@ export class ResultadosService {
    */
   async obtenerOrdenesLaboratorio(usuario: any, query: any) {
     let tipoDocumento = usuario?.tipoDocumento;
-    let numeroDocumento = usuario?.numeroDocumento || usuario?.documentoIdentidad;
+    let numeroDocumento =
+      usuario?.numeroDocumento || usuario?.documentoIdentidad;
 
     // Si el usuario en sesión no trae el número de documento, buscarlo en la BD del tenant
     if (!numeroDocumento && this.request?.tenantConexion) {
       try {
-        const repoPaciente = this.request.tenantConexion.getRepository(Paciente);
+        const repoPaciente =
+          this.request.tenantConexion.getRepository(Paciente);
         const pacienteBd = await repoPaciente.findOne({
           where: [
             { correoElectronico: usuario?.correoElectronico },
@@ -188,7 +230,9 @@ export class ResultadosService {
     }
 
     if (!numeroDocumento) {
-      throw new BadRequestException('No se encontró el documento del paciente en la sesión actual.');
+      throw new BadRequestException(
+        'No se encontró el documento del paciente en la sesión actual.',
+      );
     }
 
     const tipoDocFormateado = (tipoDocumento || 'CC').trim().toUpperCase();
@@ -215,7 +259,9 @@ export class ResultadosService {
       ],
     };
 
-    this.logger.log(`🔍 Consultando órdenes de laboratorio en ${url} para ${tipoDocFormateado} ${numDocFormateado}`);
+    this.logger.log(
+      `🔍 Consultando órdenes de laboratorio en ${url} para ${tipoDocFormateado} ${numDocFormateado}`,
+    );
 
     try {
       const resp = await fetch(url, {
@@ -227,8 +273,12 @@ export class ResultadosService {
 
       if (!resp.ok) {
         const errorText = await resp.text().catch(() => '');
-        this.logger.error(`❌ Error en OrderInformation (${resp.status}): ${errorText}`);
-        throw new BadRequestException(`Error al consultar órdenes de laboratorio (HTTP ${resp.status})`);
+        this.logger.error(
+          `❌ Error en OrderInformation (${resp.status}): ${errorText}`,
+        );
+        throw new BadRequestException(
+          `Error al consultar órdenes de laboratorio (HTTP ${resp.status})`,
+        );
       }
 
       const datos = await resp.json();
@@ -254,8 +304,12 @@ export class ResultadosService {
       };
     } catch (err: any) {
       if (err instanceof BadRequestException) throw err;
-      this.logger.error(`❌ Excepción al obtener órdenes de laboratorio: ${err.message}`);
-      throw new BadRequestException(`Error al conectar con Labcore: ${err.message}`);
+      this.logger.error(
+        `❌ Excepción al obtener órdenes de laboratorio: ${err.message}`,
+      );
+      throw new BadRequestException(
+        `Error al conectar con Labcore: ${err.message}`,
+      );
     }
   }
 
@@ -264,22 +318,34 @@ export class ResultadosService {
    * Si quien consulta tiene rol paciente, se valida que la orden pertenezca a su propia
    * lista de órdenes antes de continuar (evita IDOR sobre resultados de otros pacientes).
    */
-  async obtenerDetalleOrden(internalNumber: string, clientCode = '', usuario?: any) {
+  async obtenerDetalleOrden(
+    internalNumber: string,
+    clientCode = '',
+    usuario?: any,
+  ) {
     if (!internalNumber) {
-      throw new BadRequestException('El identificador de la orden (InternalNumber) es requerido.');
+      throw new BadRequestException(
+        'El identificador de la orden (InternalNumber) es requerido.',
+      );
     }
 
     if (usuario?.rol === 'paciente') {
-      const esPropia = await this.ordenPerteneceAlPaciente(internalNumber, usuario);
+      const esPropia = await this.ordenPerteneceAlPaciente(
+        internalNumber,
+        usuario,
+      );
       if (!esPropia) {
-        throw new ForbiddenException('La orden solicitada no pertenece al paciente autenticado.');
+        throw new ForbiddenException(
+          'La orden solicitada no pertenece al paciente autenticado.',
+        );
       }
     }
 
     const headers = await this.obtenerHeadersPeticion();
     const url = `${this.baseApiUrl}/OrderDetail`;
 
-    const codeReporte = this.configService.get<string>('LABCORE_REPORT_CODE') || 'RP001';
+    const codeReporte =
+      this.configService.get<string>('LABCORE_REPORT_CODE') || 'RP001';
     const bodyPeticion: any = {
       ClientCode: clientCode || '',
       Orders: [internalNumber],
@@ -289,7 +355,9 @@ export class ResultadosService {
       },
     };
 
-    this.logger.log(`📄 Consultando detalle de orden ${internalNumber} en ${url} con ReportInfo (Code: ${codeReporte}, OnlyURL: false)`);
+    this.logger.log(
+      `📄 Consultando detalle de orden ${internalNumber} en ${url} con ReportInfo (Code: ${codeReporte}, OnlyURL: false)`,
+    );
 
     try {
       const resp = await fetch(url, {
@@ -309,8 +377,12 @@ export class ResultadosService {
       const detalle = ordenes.length > 0 ? ordenes[0] : null;
 
       if (detalle?.ResultPdf) {
-        const esBase64 = detalle.ResultPdf.startsWith('JVBERi') || detalle.ResultPdf.length > 200;
-        this.logger.log(`📑 [PDF BASE64 OFICIAL DE LABCORE RECIBIDO]: EsBase64: ${esBase64} | Longitud: ${detalle.ResultPdf.length}`);
+        const esBase64 =
+          detalle.ResultPdf.startsWith('JVBERi') ||
+          detalle.ResultPdf.length > 200;
+        this.logger.log(
+          `📑 [PDF BASE64 OFICIAL DE LABCORE RECIBIDO]: EsBase64: ${esBase64} | Longitud: ${detalle.ResultPdf.length}`,
+        );
       }
 
       // Evaluar confidencialidad de la orden o sus analitos (VIH, tuberculosis, hepatitis, etc.)
@@ -363,12 +435,17 @@ export class ResultadosService {
       // Si Labcore entregó el objeto Orders con los analitos
       if (detalle || (datos && datos.Status?.Success === true)) {
         if (detalle && detalle.ResultPdf) {
-          if (detalle.ResultPdf.includes('id=0') || detalle.ResultPdf.endsWith('urlKey=')) {
+          if (
+            detalle.ResultPdf.includes('id=0') ||
+            detalle.ResultPdf.endsWith('urlKey=')
+          ) {
             detalle.ResultPdf = null;
           }
         }
 
-        this.logger.log(`✅ Detalle de orden procesado con ${detalle?.Studies?.length || 0} estudio(s)`);
+        this.logger.log(
+          `✅ Detalle de orden procesado con ${detalle?.Studies?.length || 0} estudio(s)`,
+        );
         return {
           exito: true,
           mensaje: 'Detalle de la orden obtenido correctamente',
@@ -385,8 +462,12 @@ export class ResultadosService {
       };
     } catch (err: any) {
       if (err instanceof BadRequestException) throw err;
-      this.logger.error(`❌ Excepción al obtener detalle de la orden: ${err.message}`);
-      throw new BadRequestException(`Error al consultar el detalle en Labcore: ${err.message}`);
+      this.logger.error(
+        `❌ Excepción al obtener detalle de la orden: ${err.message}`,
+      );
+      throw new BadRequestException(
+        `Error al consultar el detalle en Labcore: ${err.message}`,
+      );
     }
   }
 
@@ -408,11 +489,19 @@ export class ResultadosService {
       pdfUrlKey.startsWith('JVBERi') ||
       (!pdfUrlKey.includes('/') && pdfUrlKey.length > 100)
     ) {
-      this.logger.log('📄 Sirviendo PDF desde cadena Base64 directa de Labcore');
-      const base64Clean = pdfUrlKey.replace(/^data:application\/pdf;base64,/, '');
+      this.logger.log(
+        '📄 Sirviendo PDF desde cadena Base64 directa de Labcore',
+      );
+      const base64Clean = pdfUrlKey.replace(
+        /^data:application\/pdf;base64,/,
+        '',
+      );
       const buffer = Buffer.from(base64Clean, 'base64');
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', 'inline; filename="Resultado_Laboratorio.pdf"');
+      res.setHeader(
+        'Content-Disposition',
+        'inline; filename="Resultado_Laboratorio.pdf"',
+      );
       return res.send(buffer);
     }
 
@@ -433,50 +522,77 @@ export class ResultadosService {
     }
 
     if (origenSolicitado !== origenPermitido) {
-      this.logger.warn(`🚫 Intento de proxy hacia un origen no autorizado: ${origenSolicitado}`);
-      throw new BadRequestException('La URL del documento no pertenece a un origen autorizado.');
+      this.logger.warn(
+        `🚫 Intento de proxy hacia un origen no autorizado: ${origenSolicitado}`,
+      );
+      throw new BadRequestException(
+        'La URL del documento no pertenece a un origen autorizado.',
+      );
     }
 
     this.logger.log(`📥 Proxying PDF desde ${urlCompleta}`);
 
     try {
       // 2. Intentar petición anónima (según especificación Labcore: RecuperarDocumento es anónimo)
-      let resp = await fetch(urlCompleta, { signal: AbortSignal.timeout(this.timeoutMs) });
+      let resp = await fetch(urlCompleta, {
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
 
       // 3. Fallback a petición con autenticación
       if (!resp.ok) {
-        const errorAnon = await resp.clone().text().catch(() => '');
-        this.logger.warn(`⚠️ Petición anónima a PDF retornó ${resp.status}: ${errorAnon}. Reintentando con autenticación...`);
+        const errorAnon = await resp
+          .clone()
+          .text()
+          .catch(() => '');
+        this.logger.warn(
+          `⚠️ Petición anónima a PDF retornó ${resp.status}: ${errorAnon}. Reintentando con autenticación...`,
+        );
 
         try {
           const { authKey, cookie } = await this.autenticar();
           const headers: Record<string, string> = {
-            Authorization: authKey.startsWith('Bearer ') ? authKey : `Bearer ${authKey}`,
+            Authorization: authKey.startsWith('Bearer ')
+              ? authKey
+              : `Bearer ${authKey}`,
           };
           if (cookie) headers['Cookie'] = cookie;
 
-          resp = await fetch(urlCompleta, { headers, signal: AbortSignal.timeout(this.timeoutMs) });
+          resp = await fetch(urlCompleta, {
+            headers,
+            signal: AbortSignal.timeout(this.timeoutMs),
+          });
         } catch (authErr: any) {
-          this.logger.warn(`No fue posible reautenticar para el PDF: ${authErr.message}`);
+          this.logger.warn(
+            `No fue posible reautenticar para el PDF: ${authErr.message}`,
+          );
         }
       }
 
       if (!resp.ok) {
         const errorText = await resp.text().catch(() => '');
-        this.logger.error(`❌ Error descargando PDF de Labcore (HTTP ${resp.status}): ${errorText}`);
-        throw new BadRequestException(`El servidor de laboratorio no pudo generar el PDF (HTTP ${resp.status}). ${errorText}`);
+        this.logger.error(
+          `❌ Error descargando PDF de Labcore (HTTP ${resp.status}): ${errorText}`,
+        );
+        throw new BadRequestException(
+          `El servidor de laboratorio no pudo generar el PDF (HTTP ${resp.status}). ${errorText}`,
+        );
       }
 
       const contentType = resp.headers.get('content-type') || 'application/pdf';
       res.setHeader('Content-Type', contentType);
-      res.setHeader('Content-Disposition', 'inline; filename="Resultado_Laboratorio.pdf"');
+      res.setHeader(
+        'Content-Disposition',
+        'inline; filename="Resultado_Laboratorio.pdf"',
+      );
 
       const arrayBuffer = await resp.arrayBuffer();
       res.send(Buffer.from(arrayBuffer));
     } catch (err: any) {
       if (err instanceof BadRequestException) throw err;
       this.logger.error(`❌ Excepción al descargar PDF: ${err.message}`);
-      throw new BadRequestException(`Error al obtener el archivo PDF: ${err.message}`);
+      throw new BadRequestException(
+        `Error al obtener el archivo PDF: ${err.message}`,
+      );
     }
   }
 
@@ -484,16 +600,25 @@ export class ResultadosService {
    * Verifica que una orden (InternalNumber) esté entre las órdenes propias del paciente,
    * consultando su propio listado en Labcore antes de permitir ver el detalle.
    */
-  private async ordenPerteneceAlPaciente(internalNumber: string, usuario: any): Promise<boolean> {
+  private async ordenPerteneceAlPaciente(
+    internalNumber: string,
+    usuario: any,
+  ): Promise<boolean> {
     try {
-      const respuesta = await this.obtenerOrdenesLaboratorio(usuario, { limite: 500 });
+      const respuesta = await this.obtenerOrdenesLaboratorio(usuario, {
+        limite: 500,
+      });
       const ordenes: any[] = respuesta?.datos || [];
       return ordenes.some((orden) => {
-        const clave = Object.keys(orden || {}).find((k) => k.toLowerCase() === 'internalnumber');
+        const clave = Object.keys(orden || {}).find(
+          (k) => k.toLowerCase() === 'internalnumber',
+        );
         return clave ? String(orden[clave]) === String(internalNumber) : false;
       });
     } catch (err: any) {
-      this.logger.warn(`No fue posible validar la propiedad de la orden ${internalNumber}: ${err.message}`);
+      this.logger.warn(
+        `No fue posible validar la propiedad de la orden ${internalNumber}: ${err.message}`,
+      );
       return false;
     }
   }
