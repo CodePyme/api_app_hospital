@@ -28,6 +28,7 @@ export declare class IntegracionHospitalService {
     private normalizarTipoDocumento;
     normalizarFecha(fecha: string): string;
     private getEndpointDemograficos;
+    private esFechaVacia;
     consultarDatosDemograficos(parametros: {
         tipoDocumento: string;
         numeroDocumento: string;

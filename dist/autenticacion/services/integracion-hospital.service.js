@@ -111,6 +111,10 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
                 return 'http://aspod.hospital.com:50000/RESTAdapter/integra_dev/v1/datosdemograficospaciente';
         }
     }
+    esFechaVacia(fecha) {
+        const soloDigitos = String(fecha ?? '').replace(/\D/g, '');
+        return soloDigitos === '' || /^0+$/.test(soloDigitos);
+    }
     async consultarDatosDemograficos(parametros) {
         const baseUrl = this.getEndpointDemograficos();
         const centroSanitario = this.parametros.obtener('DEMOGRAFICOS_CENTRO_SANITARIO', 'HSVM');
@@ -154,7 +158,11 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
                 }
                 const paciente = this.mapearRespuestaDemograficos(datos, parametros);
                 if (paciente) {
-                    if (paciente.fechaNacimiento && parametros.fechaNacimiento) {
+                    if (parametros.fechaNacimiento) {
+                        if (this.esFechaVacia(paciente.fechaNacimiento)) {
+                            this.logger.warn('❌ SAP no tiene fecha de nacimiento registrada para el paciente: no se puede validar la identidad');
+                            throw new common_1.BadRequestException('No fue posible validar la fecha de nacimiento con el sistema del hospital.');
+                        }
                         const fechaSapNorm = this.normalizarFecha(paciente.fechaNacimiento);
                         const fechaIngresadaNorm = this.normalizarFecha(parametros.fechaNacimiento);
                         if (fechaSapNorm !== fechaIngresadaNorm) {
@@ -313,7 +321,9 @@ let IntegracionHospitalService = IntegracionHospitalService_1 = class Integracio
             tipoDocumento: estructura.Tipo_documento || parametros.tipoDocumento,
             descDocumento: estructura.Desc_documento || undefined,
             numeroDocumento: estructura.Numero_documento ? String(estructura.Numero_documento) : parametros.numeroDocumento,
-            fechaNacimiento: estructura.Fecha_nacimiento || parametros.fechaNacimiento,
+            fechaNacimiento: this.esFechaVacia(estructura.Fecha_nacimiento)
+                ? ''
+                : String(estructura.Fecha_nacimiento).trim(),
             edad: estructura.Edad || undefined,
             sexo: estructura.Sexo || estructura.idSexo || undefined,
             correoElectronico,

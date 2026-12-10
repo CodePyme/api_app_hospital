@@ -151,7 +151,26 @@ export class IntegracionHospitalService {
   }
 
   /**
+   * Indica si SAP devolvió la fecha de nacimiento vacía: en blanco o solo ceros
+   * (SAP usa `0000-00-00` / `00000000` cuando no hay fecha registrada).
+   *
+   * @param fecha Fecha tal como llega de SAP.
+   * @returns true si no hay una fecha utilizable.
+   * @author calvarez
+   */
+  private esFechaVacia(fecha: unknown): boolean {
+    const soloDigitos = String(fecha ?? '').replace(/\D/g, '');
+    return soloDigitos === '' || /^0+$/.test(soloDigitos);
+  }
+
+  /**
    * Consulta los datos demográficos del paciente en el servicio de integración del Hospital / SAP PO (Método GET)
+   *
+   * @param parametros Tipo y número de documento y fecha de nacimiento ingresada.
+   * @returns Datos demográficos del paciente o null si SAP no devuelve paciente.
+   * @author calvarez
+   * @modified calvarez 2026-12-10 - Si SAP no tiene fecha de nacimiento registrada (vacía o
+   *   `0000-00-00`) se rechaza en lugar de omitir la validación.
    */
   async consultarDatosDemograficos(parametros: {
     tipoDocumento: string;
@@ -220,8 +239,17 @@ export class IntegracionHospitalService {
         const paciente = this.mapearRespuestaDemograficos(datos, parametros);
         if (paciente) {
 
-          // Validar concordancia de Fecha de Nacimiento
-          if (paciente.fechaNacimiento && parametros.fechaNacimiento) {
+          // Validar concordancia de Fecha de Nacimiento. Si SAP no tiene la fecha registrada no
+          // hay con qué verificar la identidad: se rechaza (falla cerrado), nunca se omite.
+          if (parametros.fechaNacimiento) {
+            if (this.esFechaVacia(paciente.fechaNacimiento)) {
+              this.logger.warn(
+                '❌ SAP no tiene fecha de nacimiento registrada para el paciente: no se puede validar la identidad',
+              );
+              throw new BadRequestException(
+                'No fue posible validar la fecha de nacimiento con el sistema del hospital.',
+              );
+            }
             const fechaSapNorm = this.normalizarFecha(paciente.fechaNacimiento);
             const fechaIngresadaNorm = this.normalizarFecha(parametros.fechaNacimiento);
 
@@ -335,6 +363,16 @@ export class IntegracionHospitalService {
     }
   }
 
+  /**
+   * Convierte la respuesta de SAP PO al formato de datos demográficos del portal.
+   *
+   * @param datos Respuesta JSON de SAP PO.
+   * @param parametros Datos de la consulta (tipo y número de documento, fecha ingresada).
+   * @returns Datos demográficos del paciente o null si la respuesta no trae paciente.
+   * @author calvarez
+   * @modified calvarez 2026-12-10 - La fecha de nacimiento vacía de SAP queda vacía; antes se
+   *   reemplazaba por la ingresada por el usuario y la validación de identidad siempre pasaba.
+   */
   private mapearRespuestaDemograficos(
     datos: any,
     parametros: { tipoDocumento: string; numeroDocumento: string; fechaNacimiento: string },
@@ -434,7 +472,10 @@ export class IntegracionHospitalService {
       tipoDocumento: estructura.Tipo_documento || parametros.tipoDocumento,
       descDocumento: estructura.Desc_documento || undefined,
       numeroDocumento: estructura.Numero_documento ? String(estructura.Numero_documento) : parametros.numeroDocumento,
-      fechaNacimiento: estructura.Fecha_nacimiento || parametros.fechaNacimiento,
+      // Sin reemplazo por la fecha que escribió el usuario: así la validación siempre pasaba
+      fechaNacimiento: this.esFechaVacia(estructura.Fecha_nacimiento)
+        ? ''
+        : String(estructura.Fecha_nacimiento).trim(),
       edad: estructura.Edad || undefined,
       sexo: estructura.Sexo || estructura.idSexo || undefined,
       correoElectronico,
