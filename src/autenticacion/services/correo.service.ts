@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import { obtenerCorreoOverride } from '../../common/utils/entorno.util';
 
 export interface ParametrosCorreoOtp {
   destinatario: string;
@@ -60,6 +61,14 @@ export class CorreoService {
     }
   }
 
+  /**
+   * Envía al paciente el correo con la clave dinámica (OTP) y el branding del tenant.
+   *
+   * @param parametros Destinatario, nombre del paciente, código y datos de branding.
+   * @returns true si el correo se envió (o se simuló en desarrollo).
+   * @author calvarez
+   * @modified calvarez 2026-12-10 - MAIL_OVERRIDE_DESTINATARIO solo aplica en desarrollo.
+   */
   async enviarCodigoOtp(parametros: ParametrosCorreoOtp): Promise<boolean> {
     const {
       destinatario,
@@ -95,8 +104,10 @@ export class CorreoService {
       ? `"${fromName}" <${fromAddress}>`
       : `"${nombreEntidad}" <notificaciones@portalpaciente.com>`;
 
-    const correoOverride =
-      this.configService.get<string>('MAIL_OVERRIDE_DESTINATARIO');
+    // Redirección de pruebas: solo en desarrollo (en producción se ignora).
+    const correoOverride = obtenerCorreoOverride(
+      this.configService.get<string>('MAIL_OVERRIDE_DESTINATARIO'),
+    );
     const destinatarioFinal = correoOverride || destinatario;
 
     // Seguridad: nunca registrar el código OTP ni datos del paciente en los logs.

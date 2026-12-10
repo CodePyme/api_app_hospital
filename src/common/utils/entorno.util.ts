@@ -28,3 +28,20 @@ export function esDominioLocal(dominio: string): boolean {
     valor.endsWith('.localhost')
   );
 }
+
+/**
+ * Devuelve el correo de redirección de pruebas (MAIL_OVERRIDE_DESTINATARIO) solo en desarrollo.
+ * Fuera de desarrollo se ignora: si quedara configurado en producción, todas las claves OTP
+ * llegarían a un mismo buzón y quien lo lea podría ingresar como cualquier paciente.
+ *
+ * @param valorConfigurado Valor de MAIL_OVERRIDE_DESTINATARIO leído de la configuración.
+ * @returns Correo de redirección o undefined si no aplica.
+ * @author calvarez
+ */
+export function obtenerCorreoOverride(
+  valorConfigurado?: string | null,
+): string | undefined {
+  const correo = (valorConfigurado ?? '').trim();
+  if (!correo || !esEntornoDesarrollo()) return undefined;
+  return correo;
+}
