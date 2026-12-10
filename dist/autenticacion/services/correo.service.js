@@ -47,6 +47,7 @@ exports.CorreoService = void 0;
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const nodemailer = __importStar(require("nodemailer"));
+const entorno_util_1 = require("../../common/utils/entorno.util");
 let CorreoService = CorreoService_1 = class CorreoService {
     configService;
     logger = new common_1.Logger(CorreoService_1.name);
@@ -102,7 +103,7 @@ let CorreoService = CorreoService_1 = class CorreoService {
         const remitente = fromAddress
             ? `"${fromName}" <${fromAddress}>`
             : `"${nombreEntidad}" <notificaciones@portalpaciente.com>`;
-        const correoOverride = this.configService.get('MAIL_OVERRIDE_DESTINATARIO');
+        const correoOverride = (0, entorno_util_1.obtenerCorreoOverride)(this.configService.get('MAIL_OVERRIDE_DESTINATARIO'));
         const destinatarioFinal = correoOverride || destinatario;
         this.logger.log(`🔑 OTP generado para ${this.enmascararCorreo(destinatarioFinal)} (tenant: ${nombreEntidad})`);
         if (!this.transporter) {

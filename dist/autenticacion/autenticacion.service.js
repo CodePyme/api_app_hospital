@@ -61,6 +61,7 @@ const correo_service_1 = require("./services/correo.service");
 const integracion_hospital_service_1 = require("./services/integracion-hospital.service");
 const permisos_utils_1 = require("../permisos/permisos.utils");
 const super_admin_util_1 = require("../common/utils/super-admin.util");
+const entorno_util_1 = require("../common/utils/entorno.util");
 let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
     request;
     servicioJwt;
@@ -165,11 +166,13 @@ let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
                 throw new common_1.ServiceUnavailableException('El servicio de validación de pacientes no está disponible. Intenta de nuevo en unos minutos.');
             }
         }
-        if (!datosDemograficos || !datosDemograficos.correoElectronico) {
+        const correoPaciente = String(datosDemograficos?.correoElectronico ?? '').trim();
+        const correoOverride = (0, entorno_util_1.obtenerCorreoOverride)(this.configService.get('MAIL_OVERRIDE_DESTINATARIO'));
+        const correoEnvio = correoOverride || correoPaciente;
+        if (!datosDemograficos || !correoEnvio) {
             throw new common_1.BadRequestException(this.MENSAJE_DATOS_NO_VALIDOS);
         }
-        const correoOverride = this.configService.get('MAIL_OVERRIDE_DESTINATARIO');
-        const correoFinal = correoOverride || datosDemograficos.correoElectronico;
+        const correoFinal = correoPaciente || correoEnvio;
         const codigoOtp = crypto.randomInt(0, 10 ** this.LONGITUD_OTP).toString().padStart(this.LONGITUD_OTP, '0');
         const expiraEn = new Date(Date.now() + this.MINUTOS_EXPIRACION_OTP * 60 * 1000);
         await this.repositorioOtp.update({ tipoDocumento, numeroDocumento: numeroDocLimpio, usado: false }, { usado: true });
@@ -197,7 +200,7 @@ let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
         const colorSecundario = tenant?.colorSecundario || '#9cc516';
         const nombreCompleto = `${datosDemograficos.nombres} ${datosDemograficos.apellidos}`.trim();
         await this.correoService.enviarCodigoOtp({
-            destinatario: correoFinal,
+            destinatario: correoEnvio,
             nombrePaciente: nombreCompleto,
             codigoOtp,
             minutosValidez: this.MINUTOS_EXPIRACION_OTP,
@@ -206,7 +209,7 @@ let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
             colorPrimario,
             colorSecundario,
         });
-        const correoEnmascarado = this.enmascararCorreo(correoFinal);
+        const correoEnmascarado = this.enmascararCorreo(correoEnvio);
         const telefonoEnmascarado = datosDemograficos.telefono
             ? this.enmascararTelefono(datosDemograficos.telefono)
             : null;
@@ -261,6 +264,13 @@ let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
         if (!resultadoConsumo.affected) {
             throw new common_1.UnauthorizedException('La clave dinámica ya fue utilizada. Por favor solicita una nueva.');
         }
+        const usuarioExistente = await this.repositorioUsuario.findOne({
+            where: { correoElectronico: registroOtp.correo },
+        });
+        if (usuarioExistente && usuarioExistente.rol !== usuario_entity_1.RolUsuario.PACIENTE) {
+            this.logger.warn('⛔ Clave dinámica rechazada: el correo pertenece a una cuenta del personal.');
+            throw new common_1.UnauthorizedException('No fue posible iniciar sesión con la clave dinámica. Comunícate con la institución.');
+        }
         const datosDemograficos = registroOtp.datosPaciente || {};
         let paciente = await this.repositorioPaciente.findOne({
             where: { tipoDocumento, numeroDocumento: String(numeroDocumento).trim() },
@@ -302,9 +312,7 @@ let AutenticacionService = AutenticacionService_1 = class AutenticacionService {
                 paciente.correoElectronico = registroOtp.correo;
             paciente = await this.repositorioPaciente.save(paciente);
         }
-        let usuario = await this.repositorioUsuario.findOne({
-            where: { correoElectronico: registroOtp.correo },
-        });
+        let usuario = usuarioExistente;
         if (!usuario) {
             const contrasenaGenerica = await bcrypt.hash(crypto.randomUUID(), this.RONDAS_HASH);
             usuario = this.repositorioUsuario.create({
