@@ -27,6 +27,7 @@ import { CorreoService } from './services/correo.service';
 import { IntegracionHospitalService } from './services/integracion-hospital.service';
 import { calcularPermisosConsolidados } from '../permisos/permisos.utils';
 import { esSuperAdminPlataforma } from '../common/utils/super-admin.util';
+import { obtenerCorreoOverride } from '../common/utils/entorno.util';
 
 @Injectable({ scope: Scope.REQUEST })
 export class AutenticacionService {
@@ -127,6 +128,9 @@ export class AutenticacionService {
    * @modified calvarez 2026-12-01 - OTP de 6 dígitos guardado como HMAC, límite de solicitudes
    *   por documento y mensaje de error único (no revela si el documento existe ni si la fecha
    *   de nacimiento coincide).
+   * @modified calvarez 2026-12-10 - Si SAP devuelve el paciente sin correo, en desarrollo se
+   *   envía al MAIL_OVERRIDE_DESTINATARIO (ignorado en producción); el registro del OTP guarda el
+   *   correo real del paciente y el override solo se usa como destino del envío.
    */
   async solicitarOtp(
     solicitarOtpDto: SolicitarOtpDto,
@@ -202,12 +206,21 @@ export class AutenticacionService {
       }
     }
 
-    if (!datosDemograficos || !datosDemograficos.correoElectronico) {
+    // SAP puede devolver al paciente sin correo. En desarrollo, MAIL_OVERRIDE_DESTINATARIO
+    // permite recibir la clave igualmente; en producción el override se ignora.
+    const correoPaciente = String(datosDemograficos?.correoElectronico ?? '').trim();
+    const correoOverride = obtenerCorreoOverride(
+      this.configService.get<string>('MAIL_OVERRIDE_DESTINATARIO'),
+    );
+    const correoEnvio = correoOverride || correoPaciente;
+
+    if (!datosDemograficos || !correoEnvio) {
       throw new BadRequestException(this.MENSAJE_DATOS_NO_VALIDOS);
     }
 
-    const correoOverride = this.configService.get<string>('MAIL_OVERRIDE_DESTINATARIO');
-    const correoFinal = correoOverride || datosDemograficos.correoElectronico;
+    // En el registro del OTP (y luego en el paciente y el usuario) va el correo real del
+    // paciente; el de override solo se usa cuando SAP no tiene ninguno.
+    const correoFinal = correoPaciente || correoEnvio;
 
     // 2. Generar código de 6 dígitos (criptográficamente seguro)
     const codigoOtp = crypto.randomInt(0, 10 ** this.LONGITUD_OTP).toString().padStart(this.LONGITUD_OTP, '0');
@@ -248,7 +261,7 @@ export class AutenticacionService {
     // 6. Enviar correo corporativo
     const nombreCompleto = `${datosDemograficos.nombres} ${datosDemograficos.apellidos}`.trim();
     await this.correoService.enviarCodigoOtp({
-      destinatario: correoFinal,
+      destinatario: correoEnvio,
       nombrePaciente: nombreCompleto,
       codigoOtp,
       minutosValidez: this.MINUTOS_EXPIRACION_OTP,
@@ -258,7 +271,7 @@ export class AutenticacionService {
       colorSecundario,
     });
 
-    const correoEnmascarado = this.enmascararCorreo(correoFinal);
+    const correoEnmascarado = this.enmascararCorreo(correoEnvio);
     const telefonoEnmascarado = datosDemograficos.telefono
       ? this.enmascararTelefono(datosDemograficos.telefono)
       : null;
@@ -285,6 +298,8 @@ export class AutenticacionService {
    * @modified calvarez 2026-12-01 - Intentos con incremento atómico (antes N peticiones simultáneas
    *   saltaban el límite), comparación de hash en tiempo constante, consumo atómico del código y
    *   búsqueda del paciente por tipo y número de documento.
+   * @modified calvarez 2026-12-10 - Rechaza la sesión si el correo del OTP pertenece a una cuenta
+   *   del personal (la clave dinámica solo emite sesiones con rol paciente).
    */
   async verificarOtp(
     verificarOtpDto: VerificarOtpDto,
@@ -357,6 +372,19 @@ export class AutenticacionService {
       throw new UnauthorizedException('La clave dinámica ya fue utilizada. Por favor solicita una nueva.');
     }
 
+    // El usuario se identifica por correo: si ese correo es de una cuenta del personal, la
+    // clave dinámica no puede abrir una sesión con ese rol. Se valida antes de tocar al
+    // paciente o al usuario para no dejar cambios a medias.
+    const usuarioExistente = await this.repositorioUsuario.findOne({
+      where: { correoElectronico: registroOtp.correo },
+    });
+    if (usuarioExistente && usuarioExistente.rol !== RolUsuario.PACIENTE) {
+      this.logger.warn('⛔ Clave dinámica rechazada: el correo pertenece a una cuenta del personal.');
+      throw new UnauthorizedException(
+        'No fue posible iniciar sesión con la clave dinámica. Comunícate con la institución.',
+      );
+    }
+
     // Sincronizar Paciente en BD
     const datosDemograficos = registroOtp.datosPaciente || {};
     let paciente = await this.repositorioPaciente.findOne({
@@ -400,9 +428,7 @@ export class AutenticacionService {
     // El acceso vía OTP siempre corresponde al rol PACIENTE; los roles de personal
     // (ADMINISTRADOR, MEDICO, RECEPCIONISTA) se otorgan por gestión administrativa,
     // nunca automáticamente a partir de un documento o correo en el flujo de OTP.
-    let usuario = await this.repositorioUsuario.findOne({
-      where: { correoElectronico: registroOtp.correo },
-    });
+    let usuario = usuarioExistente;
 
     if (!usuario) {
       const contrasenaGenerica = await bcrypt.hash(crypto.randomUUID(), this.RONDAS_HASH);
